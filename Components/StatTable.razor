@@ -68,27 +68,27 @@
 </div>
 
 <style>
-    .stat-table { border: 1px solid #e9edf3; border-radius: 12px; overflow: hidden; background: #fff; }
-    .stat-table-tools { align-items: center; border-bottom: 1px solid #eef2f7; color: #94a3b8; display: flex; gap: 8px; padding: 8px 12px; }
-    .stat-table-tools input { background: transparent; border: 0; color: #0f172a; flex: 1; font-size: 0.84rem; min-width: 0; outline: none; }
+    .stat-table { border: 1px solid var(--t-line, #e9edf3); border-radius: 12px; overflow: hidden; background: var(--t-surface, #fff); }
+    .stat-table-tools { align-items: center; border-bottom: 1px solid var(--t-line, #eef2f7); color: var(--t-faint, #94a3b8); display: flex; gap: 8px; padding: 8px 12px; }
+    .stat-table-tools input { background: transparent; border: 0; color: var(--t-text, #0f172a); flex: 1; font-size: 0.84rem; min-width: 0; outline: none; }
     .stat-table-count { font-size: 0.7rem; font-weight: 700; white-space: nowrap; }
     .stat-table-scroll { max-height: 420px; overflow: auto; }
     .stat-table table { border-collapse: separate; border-spacing: 0; font-size: 0.82rem; width: 100%; }
     .stat-table th {
-        background: #f8fafc; border-bottom: 1px solid #e9edf3; color: #64748b; font-size: 0.66rem; font-weight: 800;
+        background: var(--t-bg-soft, #f8fafc); border-bottom: 1px solid var(--t-line, #e9edf3); color: var(--t-text-3, #64748b); font-size: 0.66rem; font-weight: 800;
         letter-spacing: 0.04em; padding: 9px 12px; position: sticky; text-transform: uppercase; top: 0; user-select: none; white-space: nowrap; z-index: 1;
     }
     .stat-table th.sortable { cursor: pointer; }
-    .stat-table th.sortable:hover, .stat-table th.sorted { color: #4338ca; }
+    .stat-table th.sortable:hover, .stat-table th.sorted { color: var(--t-accent-text, #4338ca); }
     .stat-table th i { font-size: 0.6rem; margin-left: 2px; }
-    .stat-table td { border-bottom: 1px solid #f1f5f9; color: #334155; font-weight: 650; padding: 8px 12px; white-space: nowrap; }
+    .stat-table td { border-bottom: 1px solid var(--t-line, #f1f5f9); color: var(--t-text-2, #334155); font-weight: 650; padding: 8px 12px; white-space: nowrap; }
     .stat-table tbody tr:last-child td { border-bottom: 0; }
-    .stat-table tbody tr:hover td { background-color: #f8fafc; }
+    .stat-table tbody tr:hover td { background-color: var(--t-bg-soft, #f8fafc); }
     .stat-table .num { font-variant-numeric: tabular-nums; text-align: right; }
-    .stat-table td:first-child { color: #0f172a; font-weight: 750; max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
-    .stat-table-empty { color: #94a3b8 !important; padding: 20px !important; text-align: center !important; }
-    .stat-table-more { background: #f8fafc; border: 0; border-top: 1px solid #eef2f7; color: #4f46e5; font-size: 0.78rem; font-weight: 750; padding: 8px; width: 100%; }
-    .stat-table-more:hover { background: #eef2ff; }
+    .stat-table td:first-child { color: var(--t-text, #0f172a); font-weight: 750; max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
+    .stat-table-empty { color: var(--t-faint, #94a3b8) !important; padding: 20px !important; text-align: center !important; }
+    .stat-table-more { background: var(--t-bg-soft, #f8fafc); border: 0; border-top: 1px solid var(--t-line, #eef2f7); color: var(--t-accent-text, #4f46e5); font-size: 0.78rem; font-weight: 750; padding: 8px; width: 100%; }
+    .stat-table-more:hover { background: var(--t-accent-soft, #eef2ff); }
 </style>
 
 @code {

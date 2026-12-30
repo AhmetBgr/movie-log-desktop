@@ -1,0 +1,43 @@
+@inject IJSRuntime JS
+
+<div class="theme-picker">
+    <button type="button" class="random-btn shadow-sm" title="Color theme" aria-expanded="@_open" @onclick="ToggleAsync">
+        <i class="bi bi-palette-fill"></i>
+    </button>
+    @if (_open)
+    {
+        <div class="theme-backdrop" @onclick="() => _open = false"></div>
+        <div class="theme-menu" @onkeydown="e => { if (e.Key == Escape) _open = false; }">
+            @foreach (var (id, name) in Themes)
+            {
+                <button type="button" class="theme-choice @(_current == id ? "chosen" : "")" aria-pressed="@(_current == id)" @onclick="() => ChooseAsync(id)">
+                    @* data-theme here gives the preview that theme's own colors *@
+                    <span class="theme-preview" data-theme="@id"><span><i></i><i></i></span><b></b></span>
+                    <span>@name</span>
+                </button>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private const string Escape = "Escape";
+    // The colors are in wwwroot/css/themes.css
+    private static readonly (string Id, string Name)[] Themes =
+        [("original", "Original"), ("daylight", "Daylight"), ("paper", "Paper"), ("midnight", "Midnight"), ("cinema", "Cinema"), ("evergreen", "Evergreen"), ("velvet", "Velvet")];
+
+    private bool _open;
+    private string _current = "original";
+
+    private async Task ToggleAsync()
+    {
+        _open = !_open;
+        if (_open) _current = await JS.InvokeAsync<string>("appTheme.current");
+    }
+
+    private async Task ChooseAsync(string id)
+    {
+        _current = id;
+        await JS.InvokeVoidAsync("appTheme.set", id); // stays open, to try a few
+    }
+}

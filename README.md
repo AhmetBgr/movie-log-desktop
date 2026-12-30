@@ -23,3 +23,9 @@ Web app: Data Hub > *Export whole save file*. Desktop app: Data Hub > import tha
 
 - `window.json` next to the data folder: window size, position, zoom and the last main page (`Desktop/WindowMemory.cs`).
 - View, sorting and open panels per tab: `localStorage` of the page; for Ready, the `ready_*` data files.
+
+## Color themes
+
+The palette button in the top bar switches themes. They are defined in `wwwroot/css/themes.css`: every color in the app is
+written as `var(--t-role, original color)`, so a theme is one block of role values. New themes also need a line in
+`Components/ThemePicker.razor`. Use the roles for new colors too, or they won't follow the theme.

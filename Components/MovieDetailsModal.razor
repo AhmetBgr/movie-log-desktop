@@ -105,11 +105,11 @@
 
                                         <span class="small fw-bold text-secondary text-uppercase tracking-wider mb-2" style="font-size: 0.65rem;">Rating</span>
                                         <div class="rounded-3 d-flex flex-column align-items-center justify-content-center shadow-sm transition-all rating-box-indicator" 
-                                             style="width: 75px; height: 75px; background-color: @(libItem?.Rating20 == null ? "#fff" : Visuals.GetRatingColor(libItem.Rating20.Value)); 
-                                                    color: @(libItem?.Rating20 == null ? "#adb5bd" : "#fff"); 
-                                                    border: @(libItem?.Rating20 == null ? "2px dashed #dee2e6" : "none")">
+                                             style="width: 75px; height: 75px; background-color: @(libItem?.Rating20 == null ? "var(--t-surface, #fff)" : Visuals.GetRatingColor(libItem.Rating20.Value)); 
+                                                    color: @(libItem?.Rating20 == null ? "var(--t-accent-text, #adb5bd)" : "#fff"); 
+                                                    border: @(libItem?.Rating20 == null ? "2px dashed var(--t-line, #dee2e6)" : "none")">
                                             <input type="number" class="form-control form-control-sm text-center fw-black p-0 border-0 bg-transparent fs-2 no-spinner shadow-none @(libItem?.Rating20 == null ? "text-dark" : "text-white")" 
-                                                   style="width: 75px; height: 75px; cursor: pointer; caret-color: @(libItem?.Rating20 == null ? "#212529" : "#fff");"
+                                                   style="width: 75px; height: 75px; cursor: pointer; caret-color: @(libItem?.Rating20 == null ? "var(--t-text, #212529)" : "#fff");"
                                                    min="0" max="100" 
                                                    placeholder="-"
                                                    value="@(libItem?.Rating20)" 
@@ -312,7 +312,7 @@
     
     .screenshot-gallery {
         max-height: 600px;
-        background: #111;
+        background: var(--t-ink, #111);
     }
 
     .backdrop-thumb {
@@ -320,7 +320,7 @@
         transition: none;
     }
     .backdrop-thumb:hover {
-        outline: 3px solid #fff;
+        outline: 3px solid var(--t-surface, #fff);
         outline-offset: -3px;
         box-shadow: 0 0 15px rgba(255,255,255,0.5);
     }
@@ -358,7 +358,7 @@
         width: 6px;
     }
     .custom-scrollbar::-webkit-scrollbar-track {
-        background: rgba(0,0,0,0.1);
+        background: rgba(var(--t-shade, 0, 0, 0), 0.1);
     }
     .custom-scrollbar::-webkit-scrollbar-thumb {
         background: rgba(255,255,255,0.2);
@@ -389,7 +389,7 @@
 
     .star-btn:hover {
         transform: scale(1.3);
-        color: #ffc107 !important;
+        color: var(--t-warning-text, #ffc107) !important;
         opacity: 1 !important;
     }
     
@@ -398,12 +398,12 @@
     }
     
     .star-btn:hover ~ .star-btn {
-        color: #6c757d !important;
+        color: var(--t-accent-text, #6c757d) !important;
         opacity: 0.25 !important;
     }
 
     .hover-invert:hover {
-        background-color: #212529 !important;
+        background-color: var(--t-ink, #212529) !important;
         color: #fff !important;
     }
 
@@ -431,7 +431,7 @@
     }
 
     .rating-box-indicator:focus-within {
-        border-color: #0d6efd !important;
+        border-color: var(--t-accent, #0d6efd) !important;
         border-style: solid !important;
         transform: scale(1.05);
         box-shadow: 0 4px 12px rgba(13, 110, 253, 0.2) !important;
@@ -440,12 +440,12 @@
     .modal-like-btn {
         display: inline-flex; align-items: center; justify-content: center;
         padding: 4px 10px; border-radius: 20px; font-size: 0.72rem; font-weight: 600;
-        border: 1.5px solid #dee2e6; background: #f8f9fa; color: #888;
+        border: 1.5px solid var(--t-line, #dee2e6); background: var(--t-bg-soft, #f8f9fa); color: var(--t-text-3, #888);
         cursor: pointer; transition: all 0.15s; white-space: nowrap;
     }
-    .modal-like-btn:hover { border-color: #aaa; background: #f0f0f0; color: #333; }
-    .modal-like-liked { border-color: #22c55e !important; background: #dcfce7 !important; color: #15803d !important; }
-    .modal-like-disliked { border-color: #ef4444 !important; background: #fee2e2 !important; color: #b91c1c !important; }
+    .modal-like-btn:hover { border-color: var(--t-line-strong, #aaa); background: var(--t-raised, #f0f0f0); color: var(--t-text, #333); }
+    .modal-like-liked { border-color: #22c55e !important; background: var(--t-success-soft, #dcfce7) !important; color: var(--t-success-text, #15803d) !important; }
+    .modal-like-disliked { border-color: #ef4444 !important; background: var(--t-danger-soft, #fee2e2) !important; color: var(--t-danger-text, #b91c1c) !important; }
 
     @@media (max-width: 576px) {
         .small-mobile-text {
@@ -460,14 +460,14 @@
     }
 
     .hover-bg-dark:hover {
-        background-color: #1a1a2e !important;
+        background-color: var(--t-ink, #1a1a2e) !important;
         color: #fff !important;
-        border-color: #1a1a2e !important;
+        border-color: var(--t-ink, #1a1a2e) !important;
     }
 
     .hover-bg-white:hover {
-        background-color: #fff !important;
-        border-color: #1a73e8 !important;
+        background-color: var(--t-surface, #fff) !important;
+        border-color: var(--t-accent, #1a73e8) !important;
         box-shadow: 0 4px 12px rgba(0,0,0,0.08) !important;
         transform: translateY(-2px);
     }

@@ -207,7 +207,7 @@
         flex-shrink: 0;
         overflow-y: auto;
         padding: 16px;
-        background: #fff;
+        background: var(--t-surface, #fff);
         align-self: flex-start; /* Prevents stretching vertically with flexbox */
         container-type: inline-size;
     }
@@ -219,10 +219,10 @@
         font-weight: 700;
         text-transform: uppercase;
         letter-spacing: 0.06em;
-        color: #888;
+        color: var(--t-text-3, #888);
         transition: color 0.15s;
     }
     .filter-label:hover {
-        color: #555;
+        color: var(--t-text-2, #555);
     }
 </style>

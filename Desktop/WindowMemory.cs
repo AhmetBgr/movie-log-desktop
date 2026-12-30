@@ -18,6 +18,9 @@ public class WindowMemory
     public bool Maximized { get; set; }
     public double Zoom { get; set; } = 1;
     public string Page { get; set; } = "/";
+    /// <summary>From the color theme, so the window has the right colors before the page is up.</summary>
+    public bool Dark { get; set; }
+    public string Background { get; set; } = "#f8fafc";
 
     private static WindowMemory Load()
     {

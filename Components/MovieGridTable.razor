@@ -214,13 +214,13 @@
 <style>
     .watched-container { 
         padding: 0; 
-        background: #fff; 
+        background: var(--t-surface, #fff); 
         display: flex;
         flex-direction: column;
         margin: 16px auto;
         max-width: 1200px;
         border-radius: 12px;
-        border: 1px solid #e8eaed;
+        border: 1px solid var(--t-line, #e8eaed);
         box-shadow: 0 4px 12px rgba(0,0,0,0.04);
         overflow: hidden;
         container-type: inline-size;
@@ -251,12 +251,12 @@
     }
     .watched-entry:hover,
     .watched-entry:has(details[open]) { 
-        background: rgba(0,0,0,0.03);
+        background: rgba(var(--t-shade, 0, 0, 0), 0.03);
         left: 4px;
     }
     .entry-title { 
         font-size: 0.88rem; 
-        color: #333; 
+        color: var(--t-text, #333); 
         white-space: nowrap; 
         overflow: hidden; 
         text-overflow: ellipsis; 
@@ -275,14 +275,14 @@
     }
     .entry-dots { 
         flex: 1; 
-        border-bottom: 1px dotted #ddd; 
+        border-bottom: 1px dotted var(--t-line, #ddd); 
         margin: 0 8px; 
         height: 14px; 
         opacity: 0.5;
     }
     .entry-like-icon { font-size: 0.72rem; vertical-align: middle; margin-right: 3px; flex-shrink: 0; line-height: 0; }
-    .entry-like-icon.liked { color: #22c55e; }
-    .entry-like-icon.disliked { color: #ef4444; }
+    .entry-like-icon.liked { color: var(--t-success-text, #22c55e); }
+    .entry-like-icon.disliked { color: var(--t-danger-text, #ef4444); }
     .entry-rating {
         font-size: 0.88rem; 
         font-weight: 900; 
@@ -291,23 +291,23 @@
         font-family: 'JetBrains Mono', 'Courier New', monospace;
     }
     .entry-rating.no-rating { 
-        color: #ccc !important; 
+        color: var(--t-faint, #ccc) !important; 
         font-weight: 900; 
     }
     
     .table-reorder-wrap { opacity: 0.7; transition: opacity 0.15s; flex-shrink: 0; }
     .watched-entry:hover .table-reorder-wrap { opacity: 1; }
     
-    .table-rank { font-size: 0.72rem; font-weight: 800; color: #bbb; min-width: 20px; text-align: right; font-family: var(--font-monospace); }
-    .table-rank-box { width: 28px; height: 20px; border: 1px solid #ddd; border-radius: 4px; background: #fff; display: flex; align-items: center; justify-content: center; overflow: hidden; }
-    .table-rank-input { width: 100%; height: 100%; border: none; background: transparent; text-align: center; font-size: 0.72rem; font-weight: 800; color: #555; outline: none; font-family: var(--font-monospace); }
+    .table-rank { font-size: 0.72rem; font-weight: 800; color: var(--t-faint, #bbb); min-width: 20px; text-align: right; font-family: var(--font-monospace); }
+    .table-rank-box { width: 28px; height: 20px; border: 1px solid var(--t-line, #ddd); border-radius: 4px; background: var(--t-surface, #fff); display: flex; align-items: center; justify-content: center; overflow: hidden; }
+    .table-rank-input { width: 100%; height: 100%; border: none; background: transparent; text-align: center; font-size: 0.72rem; font-weight: 800; color: var(--t-text-2, #555); outline: none; font-family: var(--font-monospace); }
     input[type=number].table-rank-input::-webkit-inner-spin-button,
     input[type=number].table-rank-input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
     input[type=number].table-rank-input { -moz-appearance: textfield; }
 
     .table-move-tiny { gap: 0; margin-left: -2px; }
-    .table-move-btn { border: none; background: transparent; padding: 0px 2px; color: #777; cursor: pointer; transition: color 0.1s; line-height: 1; height: 10px; }
-    .table-move-btn:hover { color: #6366f1; }
+    .table-move-btn { border: none; background: transparent; padding: 0px 2px; color: var(--t-text-3, #777); cursor: pointer; transition: color 0.1s; line-height: 1; height: 10px; }
+    .table-move-btn:hover { color: var(--t-accent-text, #6366f1); }
     .table-move-btn i { font-size: 0.65rem; }
 
     /* Footer: Summary on left, Pages on right */
@@ -316,14 +316,14 @@
         justify-content: space-between;
         align-items: center;
         padding: 12px 24px;
-        border-top: 1px solid #f0f0f0;
-        background: #fafafa;
+        border-top: 1px solid var(--t-line, #f0f0f0);
+        background: var(--t-bg-soft, #fafafa);
         gap: 20px;
     }
 
     .watched-summary {
         font-size: 0.78rem;
-        color: #888;
+        color: var(--t-text-3, #888);
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
@@ -332,24 +332,24 @@
     /* Pagination */
     .page-nav-btn, .page-num-btn {
         width: 30px; height: 30px;
-        border: 1px solid #dee2e6;
-        background: #fff;
+        border: 1px solid var(--t-line, #dee2e6);
+        background: var(--t-surface, #fff);
         border-radius: 6px;
         display: inline-flex;
         align-items: center; justify-content: center;
         font-size: 0.8rem;
         font-weight: 600;
-        color: #555;
+        color: var(--t-text-2, #555);
         transition: all 0.2s;
     }
     .page-nav-btn:hover:not(:disabled), .page-num-btn:hover {
-        border-color: #adb5bd;
-        background: #f8f9fa;
-        color: #111;
+        border-color: var(--t-accent, #adb5bd);
+        background: var(--t-bg-soft, #f8f9fa);
+        color: var(--t-text, #111);
     }
     .page-num-btn.active {
-        background: #212529;
-        border-color: #212529;
+        background: var(--t-ink, #212529);
+        border-color: var(--t-ink, #212529);
         color: #fff;
     }
     .page-nav-btn:disabled {
@@ -391,6 +391,6 @@
             text-align: center;
         }
         .watched-summary { white-space: normal; }
-        .watched-entry:hover { left: 0; background: rgba(0,0,0,0.04); }
+        .watched-entry:hover { left: 0; background: rgba(var(--t-shade, 0, 0, 0), 0.04); }
     }
 </style>

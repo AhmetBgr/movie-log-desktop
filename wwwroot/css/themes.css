@@ -1,0 +1,136 @@
+/* Color themes.
+   Every color in the app is written as var(--t-role, original color). A theme gives the roles a value; the "original"
+   theme gives none, so the original colors show. To add a theme: copy a block and add its name to ThemePicker.razor.
+   Accent colors must be dark enough for white text. */
+
+/* A crisp, cool light theme */
+[data-theme="daylight"] {
+    color-scheme: light;
+    --t-bg: #f4f6fb; --t-bg-soft: #f8f9fd; --t-surface: #ffffff; --t-raised: #eaeef6;
+    --t-line: #dde3ee; --t-line-strong: #b9c3d6;
+    --t-text: #172033; --t-text-2: #435069; --t-text-3: #55637b; --t-faint: #75829b;
+    --t-ink: #1c2540; --t-accent: #2f5fe0; --t-accent-strong: #2449b8; --t-accent-soft: #e6edff; --t-accent-line: #b9cbfb; --t-accent-text: #2a54c8;
+    --t-surface-rgb: 255, 255, 255; --t-accent-rgb: 47, 95, 224; --t-shade: 23, 32, 51;
+    --t-success-text: #15703f; --t-success-soft: #dcf5e6; --t-success-line: #a5dfbd;
+    --t-danger-text: #b42318; --t-danger-soft: #fde8e6; --t-danger-line: #f3b8b2;
+    --t-warning-text: #92560a; --t-warning-soft: #fdf0d7; --t-warning-line: #efcf95;
+}
+
+/* Warm, like a printed programme */
+[data-theme="paper"] {
+    color-scheme: light;
+    --t-bg: #f6f0e4; --t-bg-soft: #faf6ec; --t-surface: #fffcf5; --t-raised: #efe6d5;
+    --t-line: #e2d6c0; --t-line-strong: #c2b092;
+    --t-text: #33271a; --t-text-2: #5d4c38; --t-text-3: #6d5b46; --t-faint: #8a7860;
+    --t-ink: #3d2e1f; --t-accent: #a8481f; --t-accent-strong: #86360f; --t-accent-soft: #f8e3d4; --t-accent-line: #e5b795; --t-accent-text: #96401a;
+    --t-surface-rgb: 255, 252, 245; --t-accent-rgb: 168, 72, 31; --t-shade: 51, 39, 26;
+    --t-success-text: #15703f; --t-success-soft: #dcf5e6; --t-success-line: #a5dfbd;
+    --t-danger-text: #b42318; --t-danger-soft: #fde8e6; --t-danger-line: #f3b8b2;
+    --t-warning-text: #92560a; --t-warning-soft: #fdf0d7; --t-warning-line: #efcf95;
+}
+
+/* Dark navy with blue */
+[data-theme="midnight"] {
+    color-scheme: dark;
+    --t-bg: #0e1422; --t-bg-soft: #121a2b; --t-surface: #182135; --t-raised: #222d45;
+    --t-line: #2b3854; --t-line-strong: #465678;
+    --t-text: #e8edf8; --t-text-2: #bcc7dd; --t-text-3: #95a3c0; --t-faint: #7585a5;
+    --t-ink: #33415f; --t-accent: #3d6df0; --t-accent-strong: #2c56cc; --t-accent-soft: #1d2c52; --t-accent-line: #3a55a0; --t-accent-text: #8fb0ff;
+    --t-surface-rgb: 24, 33, 53; --t-accent-rgb: 61, 109, 240; --t-shade: 255, 255, 255;
+    --t-success-text: #5fd39a; --t-success-soft: #17362a; --t-success-line: #2c6349;
+    --t-danger-text: #ff8f88; --t-danger-soft: #3d1f22; --t-danger-line: #7a3a3c;
+    --t-warning-text: #f3b65c; --t-warning-soft: #3a2d17; --t-warning-line: #6e5526;
+}
+
+/* Near black with red */
+[data-theme="cinema"] {
+    color-scheme: dark;
+    --t-bg: #0f0f10; --t-bg-soft: #151516; --t-surface: #1b1b1d; --t-raised: #28282b;
+    --t-line: #323236; --t-line-strong: #55555c;
+    --t-text: #f3f1ee; --t-text-2: #cbc7c1; --t-text-3: #a19c95; --t-faint: #827d77;
+    --t-ink: #3c3c41; --t-accent: #c8102e; --t-accent-strong: #9d0c24; --t-accent-soft: #3a171d; --t-accent-line: #7a2433; --t-accent-text: #ff8b96;
+    --t-surface-rgb: 27, 27, 29; --t-accent-rgb: 200, 16, 46; --t-shade: 255, 255, 255;
+    --t-success-text: #5fd39a; --t-success-soft: #17362a; --t-success-line: #2c6349;
+    --t-danger-text: #ff8f88; --t-danger-soft: #3d1f22; --t-danger-line: #7a3a3c;
+    --t-warning-text: #f3b65c; --t-warning-soft: #3a2d17; --t-warning-line: #6e5526;
+}
+
+/* Deep forest green */
+[data-theme="evergreen"] {
+    color-scheme: dark;
+    --t-bg: #0d1714; --t-bg-soft: #111d19; --t-surface: #16251f; --t-raised: #20342c;
+    --t-line: #294238; --t-line-strong: #47685b;
+    --t-text: #e6f2ec; --t-text-2: #b9cfc4; --t-text-3: #93ada0; --t-faint: #748f82;
+    --t-ink: #2f4c41; --t-accent: #12805c; --t-accent-strong: #0d6347; --t-accent-soft: #163a2d; --t-accent-line: #256b51; --t-accent-text: #6fdcb0;
+    --t-surface-rgb: 22, 37, 31; --t-accent-rgb: 18, 128, 92; --t-shade: 255, 255, 255;
+    --t-success-text: #5fd39a; --t-success-soft: #17362a; --t-success-line: #2c6349;
+    --t-danger-text: #ff8f88; --t-danger-soft: #3d1f22; --t-danger-line: #7a3a3c;
+    --t-warning-text: #f3b65c; --t-warning-soft: #3a2d17; --t-warning-line: #6e5526;
+}
+
+/* Dark plum with violet */
+[data-theme="velvet"] {
+    color-scheme: dark;
+    --t-bg: #17101f; --t-bg-soft: #1d1527; --t-surface: #241a30; --t-raised: #322543;
+    --t-line: #3f3053; --t-line-strong: #63507c;
+    --t-text: #f3ecfa; --t-text-2: #d0c3df; --t-text-3: #ab9abf; --t-faint: #8c7ba2;
+    --t-ink: #4a3863; --t-accent: #9b3fd1; --t-accent-strong: #7b2cab; --t-accent-soft: #3a2352; --t-accent-line: #6b3f92; --t-accent-text: #d9a5ff;
+    --t-surface-rgb: 36, 26, 48; --t-accent-rgb: 155, 63, 209; --t-shade: 255, 255, 255;
+    --t-success-text: #5fd39a; --t-success-soft: #17362a; --t-success-line: #2c6349;
+    --t-danger-text: #ff8f88; --t-danger-soft: #3d1f22; --t-danger-line: #7a3a3c;
+    --t-warning-text: #f3b65c; --t-warning-soft: #3a2d17; --t-warning-line: #6e5526;
+}
+
+/* Lets the picker show the original colors while another theme is on */
+[data-theme="original"] { --t-bg: initial; --t-surface: initial; --t-line: initial; --t-text: initial; --t-text-3: initial; --t-accent: initial; }
+
+/* ── What every theme except the original shares ─────────────────────────── */
+html[data-theme]:not([data-theme="original"]) {
+    --bs-body-bg: var(--t-bg); --bs-body-color: var(--t-text); --bs-border-color: var(--t-line);
+    --bs-emphasis-color: var(--t-text);
+    --bs-secondary-color: var(--t-text-3); --bs-tertiary-bg: var(--t-raised); --bs-secondary-bg: var(--t-raised);
+    --bs-primary-rgb: var(--t-accent-rgb);
+    --card-shadow: 0 1px 2px rgba(0, 0, 0, .12), 0 4px 12px rgba(0, 0, 0, .08);
+
+    & body { background: var(--t-bg); color: var(--t-text); }
+    & .bg-white, & .bg-body { background-color: var(--t-surface) !important; }
+    & .bg-light { background-color: var(--t-raised) !important; }
+    & .text-dark, & .text-body, & .text-black { color: var(--t-text) !important; }
+    & .text-secondary, & .text-muted { color: var(--t-text-3) !important; }
+    & .text-primary { color: var(--t-accent-text) !important; }
+    & .text-success { color: var(--t-success-text) !important; }
+    & .text-danger { color: var(--t-danger-text) !important; }
+    & .text-warning { color: var(--t-warning-text) !important; }
+    & .border, & .border-top, & .border-bottom, & .border-start, & .border-end { border-color: var(--t-line) !important; }
+
+    & .form-control, & .form-select { background-color: var(--t-surface); border-color: var(--t-line); color: var(--t-text); }
+    & .form-control::placeholder, & input::placeholder { color: var(--t-faint); }
+    & .form-control:focus, & .form-select:focus { border-color: var(--t-accent); box-shadow: 0 0 0 .2rem rgba(var(--t-accent-rgb), .25); }
+    & .form-check-input:checked { background-color: var(--t-accent); border-color: var(--t-accent); }
+    & .card { --bs-card-bg: var(--t-surface); --bs-card-color: var(--t-text); --bs-card-border-color: var(--t-line); }
+    & .modal-content, & .dropdown-menu, & .list-group-item { background-color: var(--t-surface); color: var(--t-text); border-color: var(--t-line); }
+    & .dropdown-item { color: var(--t-text); }
+    & .dropdown-item:hover { background-color: var(--t-raised); }
+
+    & .btn-primary { --bs-btn-bg: var(--t-accent); --bs-btn-border-color: var(--t-accent); --bs-btn-hover-bg: var(--t-accent-strong); --bs-btn-hover-border-color: var(--t-accent-strong); --bs-btn-active-bg: var(--t-accent-strong); --bs-btn-disabled-bg: var(--t-accent); --bs-btn-disabled-border-color: var(--t-accent); }
+    & .btn-outline-primary { --bs-btn-color: var(--t-accent-text); --bs-btn-border-color: var(--t-accent-line); --bs-btn-hover-bg: var(--t-accent); --bs-btn-hover-border-color: var(--t-accent); --bs-btn-active-bg: var(--t-accent); }
+    & .btn-outline-secondary, & .btn-outline-dark { --bs-btn-color: var(--t-text-2); --bs-btn-border-color: var(--t-line-strong); --bs-btn-hover-bg: var(--t-raised); --bs-btn-hover-color: var(--t-text); --bs-btn-hover-border-color: var(--t-line-strong); --bs-btn-active-bg: var(--t-raised); --bs-btn-active-color: var(--t-text); --bs-btn-disabled-color: var(--t-faint); --bs-btn-disabled-border-color: var(--t-line); }
+    & .btn-light { --bs-btn-bg: var(--t-raised); --bs-btn-color: var(--t-text); --bs-btn-border-color: var(--t-line); --bs-btn-hover-bg: var(--t-line); --bs-btn-hover-color: var(--t-text); --bs-btn-hover-border-color: var(--t-line); }
+
+    & .btn-white { background-color: var(--t-surface) !important; }
+    & code { color: var(--t-accent-text); }
+
+    /* One look for everything that is switched on */
+    & .tb-btn.active:not(.sorted) { background: var(--t-accent) !important; border-color: var(--t-accent) !important; color: #fff !important; }
+    & .disc-tab.active { background: var(--t-accent) !important; border-color: var(--t-accent) !important; color: #fff !important; box-shadow: none !important; }
+    & .hero-section { --t-warning-text: #f5b942; } /* the film banner is dark in every theme */
+    & ::selection { background: rgba(var(--t-accent-rgb), .35); }
+
+    /* Charts draw their own text and lines */
+    & .apexcharts-text, & .apexcharts-legend-text { fill: var(--t-text-3) !important; color: var(--t-text-2) !important; }
+    & .apexcharts-gridline, & .apexcharts-xaxis line, & .apexcharts-grid-borders line { stroke: var(--t-line) !important; }
+    & .apexcharts-tooltip, & .apexcharts-tooltip-title, & .apexcharts-xaxistooltip, & .apexcharts-menu { background: var(--t-surface) !important; border-color: var(--t-line) !important; color: var(--t-text) !important; }
+}
+
+/* The rating colors run from dark red to dark green, too dark to read as text on a dark page */
+html[data-bs-theme="dark"] .entry-rating:not(.no-rating) { filter: brightness(1.75) saturate(.85); }

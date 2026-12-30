@@ -573,8 +573,8 @@
         justify-content: center;
         gap: 6px;
         padding: 8px 10px;
-        background: #fff;
-        border-bottom: 1px solid #e8eaed;
+        background: var(--t-surface, #fff);
+        border-bottom: 1px solid var(--t-line, #e8eaed);
         overflow-x: auto;
         overflow-y: hidden;
         white-space: nowrap;
@@ -588,8 +588,8 @@
         border: none;
         border-radius: 999px;
         padding: 6px 12px;
-        background: #f5f6fa;
-        color: #555;
+        background: var(--t-bg-soft, #f5f6fa);
+        color: var(--t-text-2, #555);
         font-size: 0.82rem;
         font-weight: 600;
         white-space: nowrap;
@@ -597,12 +597,12 @@
     }
 
     .disc-tab:hover {
-        background: #eceff4;
-        color: #111;
+        background: var(--t-raised, #eceff4);
+        color: var(--t-text, #111);
     }
 
     .disc-tab.active {
-        background: #1a1a2e;
+        background: var(--t-ink, #1a1a2e);
         color: #fff;
     }
 
@@ -631,7 +631,7 @@
     .discovery-poster {
         width: 115px;
         min-height: 158px;
-        background: #f0f0f0;
+        background: var(--t-raised, #f0f0f0);
         overflow: hidden;
         flex-shrink: 0;
     }
@@ -646,7 +646,7 @@
 
     .discovery-title {
         font-size: 0.9rem;
-        color: #111;
+        color: var(--t-text, #111);
         padding-right: 8px;
         min-width: 0;
         flex: 1 1 auto;
@@ -668,7 +668,7 @@
     .discovery-subtitle {
         margin-top: 2px;
         font-size: 0.72rem;
-        color: #8a8a8a;
+        color: var(--t-text-3, #8a8a8a);
     }
 
     .discovery-lib-badge {
@@ -706,19 +706,19 @@
     }
     .discovery-rating-max {
         font-size: 0.68rem;
-        color: #6c757d;
+        color: var(--t-accent-text, #6c757d);
     }
     .disc-lib-pending {
-        background: #e0e7ff;
-        color: #3730a3;
+        background: var(--t-accent-soft, #e0e7ff);
+        color: var(--t-accent-text, #3730a3);
     }
     .disc-lib-watching {
-        background: #dcfce7;
-        color: #166534;
+        background: var(--t-success-soft, #dcfce7);
+        color: var(--t-success-text, #166534);
     }
     .disc-lib-watched {
-        background: #e5e7eb;
-        color: #111827;
+        background: var(--t-raised, #e5e7eb);
+        color: var(--t-text, #111827);
     }
 
     .title-hover { transition: opacity 0.15s; }
@@ -726,7 +726,7 @@
 
     /* Card list frame — transparent panel wrapping all cards */
     .card-list-frame {
-        border: 1.5px solid rgba(0, 0, 0, 0.20);
+        border: 1.5px solid rgba(var(--t-shade, 0, 0, 0), 0.2);
         border-radius: 12px;
         background: transparent;
         overflow: hidden;
@@ -735,7 +735,7 @@
 
     .card-row {
         padding: 10px 0;
-        border-bottom: 1.5px solid rgba(0, 0, 0, 0.20);
+        border-bottom: 1.5px solid rgba(var(--t-shade, 0, 0, 0), 0.2);
     }
     .card-row:last-child {
         border-bottom: none;

@@ -9,6 +9,31 @@
     <link rel="stylesheet" href="lib/bootstrap/dist/css/bootstrap.min.css" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
     <link rel="stylesheet" href="css/app.css" />
+    <link rel="stylesheet" href="css/themes.css" />
+    <script>
+        // In the head, so the first thing drawn already has the right colors. The colors themselves are in themes.css.
+        window.appTheme = {
+            current: function () { return document.documentElement.getAttribute("data-theme"); },
+            apply: function (id) {
+                var root = document.documentElement;
+                root.setAttribute("data-theme", id);
+                root.setAttribute("data-bs-theme", "light"); // Bootstrap's dark mode sets color-scheme too, which is read below
+                var style = getComputedStyle(root);
+                var dark = style.colorScheme === "dark";
+                root.setAttribute("data-bs-theme", dark ? "dark" : "light");
+                // AppWindow.cs colors the title bar to match
+                var host = window.chrome && window.chrome.webview;
+                if (host) host.postMessage("movielog:theme:" + (dark ? "dark" : "light") + ":" + (style.getPropertyValue("--t-bg").trim() || "#f8fafc"));
+            },
+            set: function (id) {
+                localStorage.setItem("theme", id);
+                this.apply(id);
+            }
+        };
+        appTheme.apply(localStorage.getItem("theme") || "original");
+        // Sent to the other app windows when one of them changes the theme
+        window.addEventListener("storage", function (e) { if (e.key === "theme") appTheme.apply(e.newValue || "original"); });
+    </script>
     <link rel="icon" type="image/png" href="favicon.png" />
     <link href="MovieLog.styles.css" rel="stylesheet" />
     <link rel="apple-touch-icon" sizes="512x512" href="icon-512.png" />
