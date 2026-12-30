@@ -227,8 +227,7 @@
     .side-panel-overlay {
         position: fixed;
         inset: 0;
-        background: rgba(15, 23, 42, 0.3);
-        backdrop-filter: blur(4px);
+        background: rgba(15, 23, 42, 0.3); /* no backdrop-filter: even while hidden it would make all text soft */
         z-index: 1999; /* Just below panel's 2000 */
         opacity: 0;
         pointer-events: none;
