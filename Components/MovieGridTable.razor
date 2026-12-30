@@ -25,7 +25,7 @@
             @foreach (var item in pagedItems)
             {
                 <div class="watched-entry" @key="item"
-                     data-holdselect-id="@item.ImdbId"
+                     data-holdselect-id="@(RowEnd == null ? item.ImdbId : null)"
                      @onclick="() => OnItemClick.InvokeAsync(item)">
                     @if (IsEditing)
                     {
@@ -60,6 +60,7 @@
                             }
                         </div>
                     }
+                    @RowStart?.Invoke(item)
                     <span class="entry-title">
                         <span class="fw-bold me-1">@item.Title</span>
                         @if (item.IsLiked == true)
@@ -73,9 +74,17 @@
                         @(item.ParsedYear > 0 ? $"({item.ParsedYear})" : (!string.IsNullOrEmpty(item.Year) && item.Year.Length >= 4 ? $"({item.Year[..4]})" : (!string.IsNullOrEmpty(item.Year) ? $"({item.Year})" : "")))
                     </span>
                     <div class="ms-1 d-flex align-items-center flex-shrink-0" @onclick:stopPropagation="true">
-                        <OpenOnMenu Item="item" ButtonClass="table-open-on" />
+                        @if (RowMenu != null)
+                        {
+                            @RowMenu(item)
+                        }
+                        else
+                        {
+                            <OpenOnMenu Item="item" ButtonClass="table-open-on" />
+                        }
                     </div>
                     <span class="entry-dots"></span>
+                    @RowEnd?.Invoke(item)
                     @{
                         // If ShowUserRatingOnly, only show rating if it is a real user rating (not TMDB avg)
                         // User ratings come from Rating20 on the actual library item; TMDB avg is set separately
@@ -169,6 +178,11 @@
     /// only items in this set will show their rating.
     /// </summary>
     [Parameter] public HashSet<string>? UserRatedIds { get; set; }
+
+    // The Ready tab lists files, so it adds its own controls and does not have library ids
+    [Parameter] public RenderFragment<WatchlistItem>? RowStart { get; set; }
+    [Parameter] public RenderFragment<WatchlistItem>? RowMenu { get; set; }
+    [Parameter] public RenderFragment<WatchlistItem>? RowEnd { get; set; }
 
     [Parameter] public int PageIndex { get; set; } = 0;
     [Parameter] public EventCallback<int> PageIndexChanged { get; set; }

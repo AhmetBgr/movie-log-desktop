@@ -49,7 +49,7 @@ public static class Program
                 window.Activate();
             }), null, Timeout.Infinite, executeOnlyOnce: false);
 
-        app.Run(new AppWindow(services, "/"));
+        app.Run(new AppWindow(services, WindowMemory.Current.Page, isMain: true));
     }
 
     private static ServiceProvider BuildServices()

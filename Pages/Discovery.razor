@@ -180,7 +180,7 @@
         {
             try
             {
-                var savedTab = await JS.InvokeAsync<string?>("sessionStorage.getItem", "last_discovery_tab");
+                var savedTab = await JS.InvokeAsync<string?>("localStorage.getItem", "last_discovery_tab");
                 if (!string.IsNullOrEmpty(savedTab) && _tabs.Any(t => t.Key == savedTab))
                 {
                     _activeTabKey = savedTab;
@@ -201,7 +201,7 @@
     private async Task SelectTabAsync(string tabKey)
     {
         _activeTabKey = tabKey;
-        try { _ = JS.InvokeVoidAsync("sessionStorage.setItem", "last_discovery_tab", tabKey); } catch { }
+        try { _ = JS.InvokeVoidAsync("localStorage.setItem", "last_discovery_tab", tabKey); } catch { }
         await EnsureTabLoadedAsync(tabKey);
     }
 

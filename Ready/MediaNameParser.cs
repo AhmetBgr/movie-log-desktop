@@ -82,6 +82,35 @@ public static partial class MediaNameParser
     [GeneratedRegex(@"[^\p{L}\p{N}]+")]
     private static partial Regex NonWord();
 
+    [GeneratedRegex(@"(?<!\d)(2160|1440|1080|720|576|480)[pi]|\b(4k|uhd)\b", Opt)]
+    private static partial Regex ResolutionTag();
+
+    [GeneratedRegex(@"\b(?:hdr(?:10)?|dv|dovi|dolby ?vision)\b", Opt)]
+    private static partial Regex HdrTag();
+
+    [GeneratedRegex(@"\b(?:(blu ?-?ray|b[dr] ?-?rip|bd(?=\d|\b))|(web ?-?dl|web ?-?rip|web)|(dvd ?-?rip|dvd(?=\d|\b))|(hdtv))", Opt)]
+    private static partial Regex SourceTag();
+
+    /// <summary>Short labels for the video quality a file or its folder mentions: "4K", "HDR", "BluRay".</summary>
+    public static List<string> QualityTags(string path)
+    {
+        var file = Clean(Path.GetFileNameWithoutExtension(path));
+        var folder = Clean(Path.GetFileName(Path.GetDirectoryName(path)) ?? "");
+        Match Find(Regex regex) => regex.Match(file) is { Success: true } m ? m : regex.Match(folder);
+
+        var tags = new List<string>();
+        if (Find(ResolutionTag()) is { Success: true } resolution)
+            tags.Add(resolution.Groups[2].Success || resolution.Groups[1].Value == "2160" ? "4K" : resolution.Groups[1].Value + "p");
+        if (Find(HdrTag()).Success) tags.Add("HDR");
+        // The title may contain "web" ("Madame Web"), so only look behind it
+        var tail = (string s) => TechToken().Match(s) is { Success: true } t ? s[t.Index..] : "";
+        var source = SourceTag().Match(tail(file));
+        if (!source.Success) source = SourceTag().Match(tail(folder));
+        if (source.Success)
+            tags.Add(source.Groups[1].Success ? "BluRay" : source.Groups[2].Success ? "WEB" : source.Groups[3].Success ? "DVD" : "HDTV");
+        return tags;
+    }
+
     /// <summary>Samples, trailers and bonus material.</summary>
     public static bool IsExtra(string relativePath)
     {

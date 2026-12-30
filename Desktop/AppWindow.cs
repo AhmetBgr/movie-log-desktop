@@ -13,7 +13,7 @@ public class AppWindow : Window
 
     public static bool AnyStarted { get; private set; }
 
-    public AppWindow(IServiceProvider services, string startPath)
+    public AppWindow(IServiceProvider services, string startPath, bool isMain = false)
     {
         Title = "Movie Log";
         Width = Math.Min(1400, SystemParameters.WorkArea.Width);
@@ -21,6 +21,8 @@ public class AppWindow : Window
         MinWidth = 420;
         MinHeight = 500;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        var memory = WindowMemory.Current;
+        memory.ApplySize(this, position: isMain);
         if (Environment.ProcessPath is { } exe && System.Drawing.Icon.ExtractAssociatedIcon(exe) is { } icon)
         {
             using (icon)
@@ -35,6 +37,9 @@ public class AppWindow : Window
         _view.BlazorWebViewInitialized += (_, e) =>
         {
             AnyStarted = true;
+            e.WebView.ZoomFactor = memory.Zoom;
+            e.WebView.ZoomFactorChanged += (_, _) => { memory.Zoom = e.WebView.ZoomFactor; memory.Save(); };
+            if (isMain) e.WebView.CoreWebView2.SourceChanged += (_, _) => memory.Visited(e.WebView.CoreWebView2.Source);
             // Sent by index.html for links that a browser would open in a new tab
             e.WebView.CoreWebView2.WebMessageReceived += (_, message) =>
             {
@@ -48,6 +53,7 @@ public class AppWindow : Window
         };
         Content = _view;
 
+        if (isMain) Closing += (_, _) => { memory.ReadSize(this); memory.Save(); };
         Closed += async (_, _) => await _view.DisposeAsync();
     }
 }

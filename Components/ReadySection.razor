@@ -2,21 +2,22 @@
 @inject ReadyService Ready
 @inject WatchlistService WatchlistSvc
 @inject IJSRuntime JS
+@inject LocalStorageService Storage
 @implements IDisposable
 
 <div class="toolbar-primary">
     <div class="tb-search-wrap">
         <i class="bi bi-search"></i>
-        <input type="text" class="tb-search-input" placeholder="Quick search..." @bind="_search" @bind:event="oninput" />
+        <input type="text" class="tb-search-input" placeholder="Quick search..." @bind="_search" @bind:event="oninput" @bind:after="() => _tablePage = 0" />
     </div>
     @foreach (var (id, label) in Filters)
     {
-        <button class="tb-btn @(_filter == id ? "active" : "")" @onclick="() => _filter = id">@label</button>
+        <button class="tb-btn @(_filter == id ? "active" : "")" @onclick="() => SetFilterAsync(id)">@label</button>
     }
     <div class="tb-divider"></div>
     @foreach (var (id, label, icon) in Sorts)
     {
-        <button class="tb-btn tb-btn-sort @(_sort == id ? "sorted" : "")" @onclick="() => _sort = id">
+        <button class="tb-btn tb-btn-sort @(_sort == id ? "sorted" : "")" @onclick="() => SetSortAsync(id)">
             <i class="bi @icon"></i><span class="tb-label">@label</span>
         </button>
     }
@@ -27,6 +28,11 @@
     <button class="tb-btn @(_showFolders ? "active" : "")" @onclick="() => _showFolders = !_showFolders">
         <i class="bi bi-folder2-open"></i><span class="tb-label">Folders</span>
     </button>
+    <div class="tb-divider"></div>
+    @foreach (var (id, label, icon) in Views)
+    {
+        <button class="tb-btn @(_view == id ? "active" : "")" title="@label" @onclick="() => SetViewAsync(id)"><i class="bi @icon"></i></button>
+    }
 </div>
 
 <div class="page-content">
@@ -83,74 +89,115 @@
             </div>
         }
 
-        <div class="ready-grid">
-            @foreach (var (title, item) in titles.Take(_pageSize))
-            {
-                var next = Ready.NextUp(title);
-                var progress = Ready.ProgressOf(next);
-                var resume = progress is { Finished: false };
-                var watched = Ready.Watched(title);
-                <div class="ready-card" @key="title.Id">
-                    <div class="ready-poster poster-gallery-host" title="@(title.Match != null ? "Show details" : "Choose the right title")" @onclick="() => OpenAsync(title, item)">
-                        @if (!string.IsNullOrEmpty(title.Match?.PosterPath))
+        @if (_view == "table" && titles.Count > 0)
+        {
+            var rows = titles.ToDictionary(x => TableItem(x.Title, x.Item));
+            <MovieGridTable Items="rows.Keys.ToList()" TotalCount="titles.Count" SortInfo="@SortLabel"
+                            OnItemClick="row => OpenAsync(rows[row].Title, rows[row].Item)"
+                            PageIndex="_tablePage" PageIndexChanged="page => _tablePage = page">
+                <RowStart>
+                    @{ var next = Ready.NextUp(rows[context].Title); }
+                    <button type="button" class="ready-row-play" title="@($"Play {next.Name}")" @onclick="() => Play(next)" @onclick:stopPropagation="true"><i class="bi bi-play-fill"></i></button>
+                </RowStart>
+                <RowMenu>
+                    @{ var (title, item) = rows[context]; }
+                    @if (title.Match != null)
+                    {
+                        <OpenOnMenu Item="item" Title="@title.Title" Year="@title.Year" ButtonClass="table-open-on" FetchImdbIdAsync="() => FetchImdbIdAsync(title)" />
+                    }
+                    @if (title.Files.Count > 1)
+                    {
+                        <button type="button" class="ready-row-files" title="@(title.IsTv ? "All episodes" : "All files")" @onclick="() => _listedId = title.Id"><i class="bi bi-list-ul"></i></button>
+                    }
+                </RowMenu>
+                <RowEnd>
+                    @{ var title = rows[context].Title; }
+                    @if (Ready.Watched(title) is > 0 and var watched)
+                    {
+                        <span class="ready-row-watched" title="@ProgressText(title)">@watched.ToString("0%")</span>
+                    }
+                    <span class="ready-row-size">@FormatSize(title.Size)</span>
+                </RowEnd>
+            </MovieGridTable>
+        }
+        else if (_view == "card")
+        {
+            <div class="ready-list card-list-frame">
+                @foreach (var (title, item) in titles.Take(_pageSize))
+                {
+                    <div class="ready-item card-row" @key="title.Id">
+                        <div class="ready-main">
+                            @Poster(title, item)
+                            <div class="ready-info">
+                                <div class="ready-head">
+                                    <h6 class="card-title ready-name" role="button" @onclick="() => OpenAsync(title, item)">@title.Title</h6>
+                                    @if (title.Match != null)
+                                    {
+                                        <OpenOnMenu Item="item" Title="@title.Title" Year="@title.Year" FetchImdbIdAsync="() => FetchImdbIdAsync(title)" />
+                                    }
+                                </div>
+                                <div class="ready-facts">
+                                    @if (title.Year != "")
+                                    {
+                                        <span class="ready-year"><i class="bi bi-calendar3 me-1 opacity-50"></i>@title.Year</span>
+                                    }
+                                    @if (title.Category != ReadyCategory.Unknown)
+                                    {
+                                        <b class="ready-type @(title.IsTv ? "ready-type-tv" : "")">@(title.IsTv ? "TV Series" : "Movie")</b>
+                                    }
+                                    @if (item != null)
+                                    {
+                                        <b class="ready-type ready-lib-@item.Status.ToString().ToLowerInvariant()">@StatusLabel(item.Status)</b>
+                                    }
+                                    @foreach (var fact in Facts(title))
+                                    {
+                                        <span>@fact</span>
+                                    }
+                                    @foreach (var tag in MediaNameParser.QualityTags(Ready.NextUp(title).Path))
+                                    {
+                                        <b class="ready-type">@tag</b>
+                                    }
+                                </div>
+                                <div class="ready-foot">
+                                    @if (item?.Rating20 is { } rating)
+                                    {
+                                        <span class="ready-rating" title="Your rating" style="background:@Visuals.GetRatingColor(rating)">@rating</span>
+                                    }
+                                    @Actions(title, item, true)
+                                    @if (ProgressText(title) is { } text)
+                                    {
+                                        <span class="ready-progress">@text</span>
+                                    }
+                                </div>
+                            </div>
+                        </div>
+                        @if (!string.IsNullOrEmpty(title.Match?.Overview))
                         {
-                            <img src="https://image.tmdb.org/t/p/w342@(title.Match.PosterPath)" loading="lazy" alt="" />
+                            <p class="ready-plot">@title.Match.Overview</p>
                         }
-                        else
+                        else if (title.Match == null)
                         {
-                            <div class="ready-noposter"><i class="bi @(title.IsTv ? "bi-tv" : "bi-film")"></i></div>
-                        }
-                        @if (item != null)
-                        {
-                            <span class="ready-status ready-status-@item.Status.ToString().ToLowerInvariant()">@StatusLabel(item.Status)</span>
-                        }
-                        @if (title.Files.Count > 1)
-                        {
-                            <span class="ready-count">@title.Files.Count @(title.IsTv ? "episodes" : "files")</span>
-                        }
-                        <button type="button" class="poster-gallery-btn @(_shotsFor == title.Id ? "is-loading" : "")"
-                                title="@ScreenshotHint(title)"
-                                aria-label="Screenshots" disabled="@(_shotsFor == title.Id)"
-                                @onclick="() => ShowScreenshotsAsync(title)" @onclick:stopPropagation="true">
-                            @if (_shotsFor == title.Id)
-                            {
-                                <span class="spinner-border poster-gallery-spinner" role="status"></span>
-                            }
-                            else
-                            {
-                                <i class="bi bi-images"></i>
-                            }
-                        </button>
-                        @if (watched > 0)
-                        {
-                            <div class="ready-bar" title="@watched.ToString("0%") watched"><div style="width:@((watched * 100).ToString("0.#"))%"></div></div>
+                            <p class="ready-plot">@Ready.NextUp(title).Name</p>
                         }
                     </div>
-                    <div class="ready-title" title="@title.Title">@title.Title</div>
-                    <div class="ready-meta">@title.Year @(title.Year != "" ? "·" : "") @FormatSize(title.Size)</div>
-                    <div class="ready-actions">
-                        <button class="ready-play" title="@(resume ? $"Continue at {FormatTime(progress!.PositionMs)}" : $"Play {next.Name}")" @onclick="() => Play(next)">
-                            <i class="bi bi-play-fill"></i> @(title.IsTv && next.Episode != null ? EpisodeLabel(next) : resume ? "Resume" : "Play")
-                        </button>
-                        @if (title.Files.Count > 1)
-                        {
-                            <button title="@(title.IsTv ? "All episodes" : "All files")" @onclick="() => _listedId = title.Id"><i class="bi bi-list-ul"></i></button>
-                        }
-                        else if (resume)
-                        {
-                            <button title="Play from the start" @onclick="() => Play(next, true)"><i class="bi bi-skip-start-fill"></i></button>
-                        }
-                        @if (title.Match != null && item == null)
-                        {
-                            <button title="Add to watchlist" disabled="@(_adding == title.Id)" @onclick="() => AddAsync(title)"><i class="bi bi-plus-lg"></i></button>
-                        }
-                        <button title="Show in folder" @onclick="() => Ready.ShowInFolder(next)"><i class="bi bi-folder2-open"></i></button>
-                        <button title="Fix match" @onclick="() => StartFix(title)"><i class="bi bi-pencil"></i></button>
+                }
+            </div>
+        }
+        else
+        {
+            <div class="ready-grid">
+                @foreach (var (title, item) in titles.Take(_pageSize))
+                {
+                    <div class="ready-card" @key="title.Id">
+                        @Poster(title, item)
+                        <div class="ready-title" title="@title.Title">@title.Title</div>
+                        <div class="ready-meta">@title.Year @(title.Year != "" ? "·" : "") @FormatSize(title.Size)</div>
+                        @Actions(title, item, false)
                     </div>
-                </div>
-            }
-        </div>
-        @if (titles.Count > _pageSize)
+                }
+            </div>
+        }
+        @if (_view != "table" && titles.Count > _pageSize)
         {
             <div class="text-center py-3"><button class="btn btn-outline-secondary" @onclick="() => _pageSize += PageSize">Show more</button></div>
         }
@@ -229,11 +276,152 @@
 }
 
 @code {
+    // ── Shared by both views ─────────────────────────────────────────────
+
+    private RenderFragment Poster(ReadyTitle title, WatchlistItem? item) =>@<text>
+        <div class="ready-poster poster-gallery-host" data-poster-preview="@(_view == "card" && title.Match?.PosterPath is { Length: > 0 } big ? $"https://image.tmdb.org/t/p/w500{big}" : null)" title="@(title.Match != null ? "Show details" : "Choose the right title")" @onclick="() => OpenAsync(title, item)">
+            @if (!string.IsNullOrEmpty(title.Match?.PosterPath))
+            {
+                <img src="https://image.tmdb.org/t/p/w342@(title.Match.PosterPath)" loading="lazy" alt="" />
+            }
+            else
+            {
+                <div class="ready-noposter"><i class="bi @(title.IsTv ? "bi-tv" : "bi-film")"></i></div>
+            }
+            @if (item != null)
+            {
+                <span class="ready-status ready-status-@item.Status.ToString().ToLowerInvariant()">@StatusLabel(item.Status)</span>
+            }
+            @if (title.Files.Count > 1)
+            {
+                <span class="ready-count">@title.Files.Count @(title.IsTv ? "episodes" : "files")</span>
+            }
+            <button type="button" class="poster-gallery-btn @(_shotsFor == title.Id ? "is-loading" : "")"
+                    title="@ScreenshotHint(title)"
+                    aria-label="Screenshots" disabled="@(_shotsFor == title.Id)"
+                    @onclick="() => ShowScreenshotsAsync(title)" @onclick:stopPropagation="true">
+                @if (_shotsFor == title.Id)
+                {
+                    <span class="spinner-border poster-gallery-spinner" role="status"></span>
+                }
+                else
+                {
+                    <i class="bi bi-images"></i>
+                }
+            </button>
+            @if (Ready.Watched(title) is > 0 and var watched)
+            {
+                <div class="ready-bar" title="@watched.ToString("0%") watched"><div style="width:@((watched * 100).ToString("0.#"))%"></div></div>
+            }
+        </div>
+    </text>;
+
+    private RenderFragment Actions(ReadyTitle title, WatchlistItem? item, bool wide)
+    {
+        var next = Ready.NextUp(title);
+        var progress = Ready.ProgressOf(next);
+        var resume = progress is { Finished: false };
+        return @<text>
+        <div class="ready-actions">
+            <button class="ready-play" title="@(resume ? $"Continue at {FormatTime(progress!.PositionMs)}" : $"Play {next.Name}")" @onclick="() => Play(next)">
+                <i class="bi bi-play-fill"></i> @(wide || !title.IsTv || next.Episode == null ? (resume ? "Resume" : "Play") : "") @(title.IsTv ? EpisodeLabel(next) : "")
+            </button>
+            @if (title.Files.Count > 1)
+            {
+                <button title="@(title.IsTv ? "All episodes" : "All files")" @onclick="() => _listedId = title.Id"><i class="bi bi-list-ul"></i></button>
+            }
+            else if (resume)
+            {
+                <button title="Play from the start" @onclick="() => Play(next, true)"><i class="bi bi-skip-start-fill"></i></button>
+            }
+            @if (title.Match != null && item == null)
+            {
+                <button title="Add to watchlist" disabled="@(_adding == title.Id)" @onclick="() => AddAsync(title)"><i class="bi bi-plus-lg"></i></button>
+            }
+            <button title="Show in folder" @onclick="() => Ready.ShowInFolder(next)"><i class="bi bi-folder2-open"></i></button>
+            <button title="Fix match" @onclick="() => StartFix(title)"><i class="bi bi-pencil"></i></button>
+        </div>
+        </text>;
+    }
+
+    private static IEnumerable<string> Facts(ReadyTitle title)
+    {
+        if (title.Files.Count > 1) yield return $"{title.Files.Count} {(title.IsTv ? "episodes" : "files")}";
+        if (title.Match?.Runtime is { } minutes) yield return FormatMinutes(minutes) + (title.IsTv ? " each" : "");
+        yield return FormatSize(title.Size);
+    }
+
+    private string? ProgressText(ReadyTitle title)
+    {
+        var current = Ready.ProgressOf(Ready.NextUp(title));
+        var left = current is { Finished: false } ? $"{FormatMinutes((int)Math.Ceiling((current.DurationMs - current.PositionMs) / 60000.0))} left" : null;
+        if (!title.IsTv) return left ?? (current != null ? "Finished" : null);
+        var (done, total) = Ready.Episodes(title);
+        if (done == 0) return left;
+        var seen = done == total ? "All episodes watched" : $"{done} of {total} episodes watched";
+        return left == null ? seen : $"{left} · {seen}";
+    }
+
+    private static string FormatMinutes(int minutes) => minutes < 60 ? $"{minutes} min" : minutes % 60 == 0 ? $"{minutes / 60} h" : $"{minutes / 60} h {minutes % 60} min";
+
+    private async Task<string?> FetchImdbIdAsync(ReadyTitle title) =>
+        (await WatchlistSvc.GetTmdbDetailsByIdAsync(title.Match!.TmdbId, title.Match.MediaType))?.ImdbId;
+
+    // ── Remembered choices ───────────────────────────────────────────────
+
+    private const string ViewKey = "ready_view", FilterKey = "ready_filter", SortKey = "ready_sort";
+    private static readonly (string Id, string, string)[] Views =
+        [("table", "Table view", "bi-list-ul"), ("card", "Card view", "bi-view-list"), ("poster", "Poster view", "bi-grid-3x2-gap")];
+    private string _view = "poster";
+    private int _tablePage;
+
+    private async Task RestoreChoicesAsync()
+    {
+        async Task<string> SavedAsync(string key, IEnumerable<string> known, string fallback) =>
+            await Storage.GetAsync<string>(key) is { } saved && known.Contains(saved) ? saved : fallback;
+
+        _view = await SavedAsync(ViewKey, Views.Select(v => v.Id), _view);
+        _filter = await SavedAsync(FilterKey, Filters.Select(f => f.Id), _filter);
+        _sort = await SavedAsync(SortKey, Sorts.Select(x => x.Id), _sort);
+    }
+
+    private Task SetViewAsync(string view)
+    {
+        _view = view;
+        return Storage.SaveAsync(ViewKey, view);
+    }
+
+    private Task SetFilterAsync(string filter)
+    {
+        (_filter, _tablePage) = (filter, 0);
+        return Storage.SaveAsync(FilterKey, filter);
+    }
+
+    private Task SetSortAsync(string sort)
+    {
+        (_sort, _tablePage) = (sort, 0);
+        return Storage.SaveAsync(SortKey, sort);
+    }
+
+    // ── Table view ───────────────────────────────────────────────────────
+
+    // The shared table shows library items, so every title gets a stand-in. It is kept, because rows are tracked by object.
+    private readonly Dictionary<string, WatchlistItem> _tableItems = new();
+
+    private WatchlistItem TableItem(ReadyTitle title, WatchlistItem? item)
+    {
+        if (!_tableItems.TryGetValue(title.Id, out var row)) _tableItems[title.Id] = row = new WatchlistItem { ImdbId = title.Id };
+        (row.Title, row.Year, row.Rating20, row.IsLiked) = (title.Title, title.Year, item?.Rating20, item?.IsLiked);
+        return row;
+    }
+
+    private string SortLabel => _filter == "started" ? "Last played" : Sorts.First(x => x.Id == _sort).Label;
+
     private static readonly (ReadyCategory, string)[] Categories =
         [(ReadyCategory.Movie, "Movies"), (ReadyCategory.Tv, "TV"), (ReadyCategory.Unknown, "Unknown")];
     private const int PageSize = 60;
-    private static readonly (string, string)[] Filters = [("all", "All"), ("movie", "Movies"), ("tv", "TV"), ("unknown", "Unknown"), ("started", "Continue"), ("unwatched", "Not watched")];
-    private static readonly (string, string, string)[] Sorts =
+    private static readonly (string Id, string Label)[] Filters = [("all", "All"), ("movie", "Movies"), ("tv", "TV"), ("unknown", "Unknown"), ("started", "Continue"), ("unwatched", "Not watched")];
+    private static readonly (string Id, string Label, string Icon)[] Sorts =
         [("added", "Newest", "bi-clock-history"), ("title", "Title", "bi-sort-alpha-down"), ("year", "Year", "bi-sort-numeric-up-alt")];
 
     private string _search = "", _filter = "all", _sort = "added";
@@ -249,6 +437,7 @@
 
     protected override async Task OnInitializedAsync()
     {
+        await RestoreChoicesAsync();
         Ready.OnChanged += Refresh;
         WatchlistSvc.OnStateChanged += Refresh;
         await Ready.EnsureStartedAsync();

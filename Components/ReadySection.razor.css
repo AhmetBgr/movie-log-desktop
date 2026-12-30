@@ -17,8 +17,6 @@
 .ready-actions { display: flex; gap: 3px; margin-top: 5px; }
 .ready-actions button { height: 28px; min-width: 25px; padding: 0 4px; border: 0; border-radius: 7px; background: #eceff4; color: #3f4a57; font-size: .78rem; }
 .ready-actions button:hover { background: #dde2ea; }
-.ready-actions .ready-play { flex: 1; background: #0ea5e9; color: #fff; font-weight: 700; white-space: nowrap; }
-.ready-actions .ready-play:hover { background: #0284c7; }
 .ready-overlay { position: fixed; inset: 0; z-index: 2200; display: flex; align-items: center; justify-content: center; padding: 24px; background: rgba(10, 14, 24, .55); }
 .ready-dialog { width: 100%; max-width: 640px; max-height: 80vh; overflow-y: auto; padding: 18px; border-radius: 14px; background: #fff; color: #212529; }
 .ready-dialog-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; font-size: 1.05rem; font-weight: 700; }
@@ -28,8 +26,60 @@
 .ready-bar div, .ready-rowbar div { height: 100%; background: #f97316; }
 .ready-rowbar { height: 4px; margin-top: 4px; border-radius: 2px; overflow: hidden; background: #e3e6ea; }
 .ready-ask { display: flex; align-items: center; gap: 8px; background: #fff4e8; }
-.toolbar-primary { max-width: 1080px !important; }
+.toolbar-primary { max-width: 1180px !important; }
 .toolbar-primary .tb-search-wrap { min-width: 150px; }
-.ready-actions .ready-play { padding: 0 3px; }
-.ready-actions .ready-play { font-size: .74rem; letter-spacing: -.01em; }
-.ready-actions .ready-play i { margin: 0 -2px; }
+
+/* Play button, the same style as Search in the top bar */
+.ready-actions .ready-play, .ready-row-play { display: inline-flex; align-items: center; justify-content: center; border: 0; background: linear-gradient(135deg, #1a73e8 0%, #1557b0 100%); color: #fff; box-shadow: 0 2px 5px rgba(26, 115, 232, .28); transition: background .15s, box-shadow .15s, transform .15s, opacity .15s; }
+.ready-actions .ready-play:hover, .ready-row-play:hover { background: linear-gradient(135deg, #2b82f6 0%, #1a63c6 100%); box-shadow: 0 4px 11px rgba(26, 115, 232, .42); }
+.ready-actions .ready-play:active, .ready-row-play:active { transform: scale(.95); }
+.ready-actions .ready-play { flex: 1; gap: 2px; padding: 0 6px 0 3px; border-radius: 999px; font: 700 .76rem/1 "Helvetica Neue", Helvetica, Arial, sans-serif; white-space: nowrap; }
+.ready-actions .ready-play i { font-size: 1.1rem; }
+.ready-play i::before, .ready-row-play i::before { display: block; line-height: 1; vertical-align: 0; }
+.ready-foot .ready-actions .ready-play { flex: none; gap: 3px; padding: 0 16px 0 11px; font-size: .84rem; }
+.ready-foot .ready-actions .ready-play i { font-size: 1.2rem; }
+
+/* In the table it sits in the margin left of the row, so titles line up as in the other tabs */
+.ready-row-play { position: absolute; left: -19px; top: calc(50% - 11px); width: 22px; height: 22px; padding: 0 0 0 1px; border-radius: 50%; font-size: 1rem; opacity: 0; }
+.ready-row-play::after { content: ""; position: absolute; inset: -6px -4px -6px -5px; } /* clickable a bit beyond the circle */
+::deep .watched-entry:hover .ready-row-play, .ready-row-play:focus-visible { opacity: 1; }
+
+/* Table view: only what the Ready tab adds to MovieGridTable */
+.ready-row-files { flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 6px; background: transparent; }
+.ready-row-files { color: #888; font-size: .8rem; }
+.ready-row-files:hover { background: #e8ebef; color: #222; }
+.ready-row-watched { margin-right: 8px; color: #c2570c; font-size: .74rem; font-weight: 700; }
+.ready-row-size { flex-shrink: 0; min-width: 50px; color: #999; font-size: .74rem; text-align: right; }
+
+/* Screenshots button */
+.ready-poster.poster-gallery-host .poster-gallery-btn { width: 24px; height: 24px; font-size: .79rem; }
+.ready-poster.poster-gallery-host .poster-gallery-btn::after { content: ""; position: absolute; inset: -4px -4px -8px -8px; }
+
+/* Card view: the same framed list as MovieCard in the other tabs (the frame itself is styled in Library.razor) */
+.ready-list { max-width: 944px; margin: 0 auto; }
+.ready-main { display: flex; }
+.ready-item .ready-poster { flex: 0 0 80px; height: 120px; aspect-ratio: auto; border-radius: 4px; box-shadow: none; }
+.ready-item .ready-count, .ready-item .ready-status { display: none; } /* shown next to the title instead */
+.ready-item .ready-bar { height: 5px; }
+.ready-info { flex: 1; min-width: 0; padding: 8px; display: flex; flex-direction: column; justify-content: center; }
+.ready-head { display: flex; align-items: flex-start; gap: 8px; }
+.ready-name { margin: 0; color: #111; font-size: 28px; font-weight: 700; line-height: 1.1; letter-spacing: -.01em; overflow-wrap: anywhere; transition: color .15s; }
+.ready-name:hover { color: #f97316; }
+.ready-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 8px; color: #888; font-size: .89rem; }
+.ready-type { padding: 2px 7px; border-radius: 4px; background: #e8e8e8; color: #444; font-size: .65rem; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+.ready-type-tv { background: #dbeafe; color: #1d4ed8; }
+.ready-lib-pending { background: #64748b; color: #fff; }
+.ready-lib-watching { background: #10b981; color: #fff; }
+.ready-lib-watched { background: #6366f1; color: #fff; }
+.ready-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: 7px; }
+.ready-foot .ready-actions { margin-top: 0; gap: 5px; }
+.ready-foot .ready-actions button { height: 30px; min-width: 32px; font-size: .84rem; }
+.ready-rating { min-width: 30px; height: 30px; padding: 0 4px; border-radius: 6px; color: #fff; font-size: .8rem; font-weight: 800; line-height: 30px; text-align: center; }
+.ready-progress { color: #c2570c; font-size: .8rem; font-weight: 600; }
+.ready-plot { margin: 0; padding: 6px 14px 8px; color: #475569; font-size: 15.2px; line-height: 1.6; overflow-wrap: anywhere; user-select: text; }
+@media (max-width: 768px) {
+    .ready-row-play { left: -14px; }
+    .ready-item .ready-poster { flex-basis: 72px; height: 108px; }
+    .ready-name { font-size: 1.06rem; }
+    .ready-plot { padding: 7px 10px 9px; }
+}

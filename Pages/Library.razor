@@ -556,7 +556,7 @@
                 _redirectedFromEmptyTab = true;
                 try
                 {
-                    var savedTab = await JS.InvokeAsync<string?>("sessionStorage.getItem", "last_library_tab");
+                    var savedTab = await JS.InvokeAsync<string?>("localStorage.getItem", "last_library_tab");
                     if (!string.IsNullOrEmpty(savedTab) && new[] { "watching", "watched", "watchlist", "collections", "ready" }.Contains(savedTab))
                     {
                         NavManager.NavigateTo($"library/{savedTab}", replace: true);
@@ -602,7 +602,7 @@
 
         if (_isReady && new[] { "watching", "watched", "watchlist", "collections", "ready" }.Contains(ActiveTab))
         {
-            try { _ = JS.InvokeVoidAsync("sessionStorage.setItem", "last_library_tab", ActiveTab); } catch { }
+            try { _ = JS.InvokeVoidAsync("localStorage.setItem", "last_library_tab", ActiveTab); } catch { }
         }
     }
 
@@ -611,7 +611,7 @@
         try
         {
             var key = $"{ActiveTab}_view";
-            var savedView = await JS.InvokeAsync<string?>("sessionStorage.getItem", key);
+            var savedView = await JS.InvokeAsync<string?>("localStorage.getItem", key);
             if (!string.IsNullOrEmpty(savedView)) 
             { 
                 isCardView = savedView == "card"; 
@@ -626,7 +626,7 @@
         try
         {
             var key = $"{ActiveTab}_filter";
-            var savedFilter = await JS.InvokeAsync<string?>("sessionStorage.getItem", key);
+            var savedFilter = await JS.InvokeAsync<string?>("localStorage.getItem", key);
             if (!string.IsNullOrEmpty(savedFilter)) 
             { 
                 showFilters = savedFilter == "true"; 
@@ -649,9 +649,9 @@
             var descKey = $"{ActiveTab}_sortdesc";
             var seedKey = $"{ActiveTab}_sortseed";
 
-            var savedCol = await JS.InvokeAsync<string?>("sessionStorage.getItem", colKey);
-            var savedDesc = await JS.InvokeAsync<string?>("sessionStorage.getItem", descKey);
-            var savedSeed = await JS.InvokeAsync<string?>("sessionStorage.getItem", seedKey);
+            var savedCol = await JS.InvokeAsync<string?>("localStorage.getItem", colKey);
+            var savedDesc = await JS.InvokeAsync<string?>("localStorage.getItem", descKey);
+            var savedSeed = await JS.InvokeAsync<string?>("localStorage.getItem", seedKey);
 
             if (!string.IsNullOrWhiteSpace(savedCol))
             {
@@ -681,11 +681,11 @@
     {
         try
         {
-            _ = JS.InvokeVoidAsync("sessionStorage.setItem", $"{ActiveTab}_sortcol", CurrentSortColumn);
-            _ = JS.InvokeVoidAsync("sessionStorage.setItem", $"{ActiveTab}_sortdesc", CurrentSortDescending.ToString().ToLower());
+            _ = JS.InvokeVoidAsync("localStorage.setItem", $"{ActiveTab}_sortcol", CurrentSortColumn);
+            _ = JS.InvokeVoidAsync("localStorage.setItem", $"{ActiveTab}_sortdesc", CurrentSortDescending.ToString().ToLower());
             if ((ActiveTab == "watchlist" || ActiveTab == "watched") && CurrentSortColumn == "Random")
             {
-                _ = JS.InvokeVoidAsync("sessionStorage.setItem", $"{ActiveTab}_sortseed", WatchlistSvc.CurrentFilters.RandomSeed.ToString());
+                _ = JS.InvokeVoidAsync("localStorage.setItem", $"{ActiveTab}_sortseed", WatchlistSvc.CurrentFilters.RandomSeed.ToString());
             }
         }
         catch { }
@@ -700,7 +700,7 @@
     private void SetView(bool card)
     {
         isCardView = card;
-        _ = JS.InvokeVoidAsync("sessionStorage.setItem", $"{ActiveTab}_view", card ? "card" : "table");
+        _ = JS.InvokeVoidAsync("localStorage.setItem", $"{ActiveTab}_view", card ? "card" : "table");
     }
 
     private void ToggleEdit() { isEditing = !isEditing; if (!isEditing) _selectedIds.Clear(); }
@@ -709,7 +709,7 @@
     {
         showFilters = visible;
         if (visible) RefreshLocalCaches(true); 
-        _ = JS.InvokeVoidAsync("sessionStorage.setItem", $"{ActiveTab}_filter", visible.ToString().ToLower());
+        _ = JS.InvokeVoidAsync("localStorage.setItem", $"{ActiveTab}_filter", visible.ToString().ToLower());
     }
 
     private void ToggleFilters() => SetFilterVisibility(!showFilters);

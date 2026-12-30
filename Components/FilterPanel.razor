@@ -169,22 +169,22 @@
         {
             try
             {
-                var sSearch = await JS.InvokeAsync<string>("sessionStorage.getItem", $"fp_{Title}_search");
+                var sSearch = await JS.InvokeAsync<string>("localStorage.getItem", $"fp_{Title}_search");
                 if (sSearch != null) _showSearch = sSearch == "1";
 
-                var sURating = await JS.InvokeAsync<string>("sessionStorage.getItem", $"fp_{Title}_userrating");
+                var sURating = await JS.InvokeAsync<string>("localStorage.getItem", $"fp_{Title}_userrating");
                 if (sURating != null) _showUserRating = sURating == "1";
 
-                var sTRating = await JS.InvokeAsync<string>("sessionStorage.getItem", $"fp_{Title}_tmdbrating");
+                var sTRating = await JS.InvokeAsync<string>("localStorage.getItem", $"fp_{Title}_tmdbrating");
                 if (sTRating != null) _showTmdbRating = sTRating == "1";
 
-                var sGenre = await JS.InvokeAsync<string>("sessionStorage.getItem", $"fp_{Title}_genre");
+                var sGenre = await JS.InvokeAsync<string>("localStorage.getItem", $"fp_{Title}_genre");
                 if (sGenre != null) _showGenre = sGenre == "1";
 
-                var sType = await JS.InvokeAsync<string>("sessionStorage.getItem", $"fp_{Title}_type");
+                var sType = await JS.InvokeAsync<string>("localStorage.getItem", $"fp_{Title}_type");
                 if (sType != null) _showType = sType == "1";
 
-                var sYear = await JS.InvokeAsync<string>("sessionStorage.getItem", $"fp_{Title}_year");
+                var sYear = await JS.InvokeAsync<string>("localStorage.getItem", $"fp_{Title}_year");
                 if (sYear != null) _showYear = sYear == "1";
 
                 StateHasChanged();
@@ -193,12 +193,12 @@
         }
     }
 
-    private async Task ToggleSearch() { _showSearch = !_showSearch; await JS.InvokeVoidAsync("sessionStorage.setItem", $"fp_{Title}_search", _showSearch ? "1" : "0"); }
-    private async Task ToggleUserRating() { _showUserRating = !_showUserRating; await JS.InvokeVoidAsync("sessionStorage.setItem", $"fp_{Title}_userrating", _showUserRating ? "1" : "0"); }
-    private async Task ToggleTmdbRating() { _showTmdbRating = !_showTmdbRating; await JS.InvokeVoidAsync("sessionStorage.setItem", $"fp_{Title}_tmdbrating", _showTmdbRating ? "1" : "0"); }
-    private async Task ToggleGenre() { _showGenre = !_showGenre; await JS.InvokeVoidAsync("sessionStorage.setItem", $"fp_{Title}_genre", _showGenre ? "1" : "0"); }
-    private async Task ToggleType() { _showType = !_showType; await JS.InvokeVoidAsync("sessionStorage.setItem", $"fp_{Title}_type", _showType ? "1" : "0"); }
-    private async Task ToggleYear() { _showYear = !_showYear; await JS.InvokeVoidAsync("sessionStorage.setItem", $"fp_{Title}_year", _showYear ? "1" : "0"); }
+    private async Task ToggleSearch() { _showSearch = !_showSearch; await JS.InvokeVoidAsync("localStorage.setItem", $"fp_{Title}_search", _showSearch ? "1" : "0"); }
+    private async Task ToggleUserRating() { _showUserRating = !_showUserRating; await JS.InvokeVoidAsync("localStorage.setItem", $"fp_{Title}_userrating", _showUserRating ? "1" : "0"); }
+    private async Task ToggleTmdbRating() { _showTmdbRating = !_showTmdbRating; await JS.InvokeVoidAsync("localStorage.setItem", $"fp_{Title}_tmdbrating", _showTmdbRating ? "1" : "0"); }
+    private async Task ToggleGenre() { _showGenre = !_showGenre; await JS.InvokeVoidAsync("localStorage.setItem", $"fp_{Title}_genre", _showGenre ? "1" : "0"); }
+    private async Task ToggleType() { _showType = !_showType; await JS.InvokeVoidAsync("localStorage.setItem", $"fp_{Title}_type", _showType ? "1" : "0"); }
+    private async Task ToggleYear() { _showYear = !_showYear; await JS.InvokeVoidAsync("localStorage.setItem", $"fp_{Title}_year", _showYear ? "1" : "0"); }
 }
 
 <style>

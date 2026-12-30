@@ -201,13 +201,13 @@
     private void SetViewTable()
     {
         isCardView = false;
-        _ = JS.InvokeVoidAsync("sessionStorage.setItem", "search_view", "table");
+        _ = JS.InvokeVoidAsync("localStorage.setItem", "search_view", "table");
     }
 
     private void SetViewCard()
     {
         isCardView = true;
-        _ = JS.InvokeVoidAsync("sessionStorage.setItem", "search_view", "card");
+        _ = JS.InvokeVoidAsync("localStorage.setItem", "search_view", "card");
     }
 
     private IEnumerable<TmdbSearchResultItem> PersonResults => results == null
@@ -319,9 +319,9 @@
 
             try
             {
-                var savedSort = await JS.InvokeAsync<string?>("sessionStorage.getItem", "search_sort");
-                var savedSortDesc = await JS.InvokeAsync<string?>("sessionStorage.getItem", "search_sort_desc");
-                var savedView = await JS.InvokeAsync<string?>("sessionStorage.getItem", "search_view");
+                var savedSort = await JS.InvokeAsync<string?>("localStorage.getItem", "search_sort");
+                var savedSortDesc = await JS.InvokeAsync<string?>("localStorage.getItem", "search_sort_desc");
+                var savedView = await JS.InvokeAsync<string?>("localStorage.getItem", "search_view");
                 if (!string.IsNullOrEmpty(savedSort)) _searchSortColumn = savedSort;
                 if (!string.IsNullOrEmpty(savedSortDesc)) _searchSortDescending = savedSortDesc == "true";
                 if (!string.IsNullOrEmpty(savedView)) isCardView = savedView == "card";
@@ -352,8 +352,8 @@
             _searchSortDescending = col == "Year";
         }
 
-        _ = JS.InvokeVoidAsync("sessionStorage.setItem", "search_sort", _searchSortColumn);
-        _ = JS.InvokeVoidAsync("sessionStorage.setItem", "search_sort_desc", _searchSortDescending.ToString().ToLowerInvariant());
+        _ = JS.InvokeVoidAsync("localStorage.setItem", "search_sort", _searchSortColumn);
+        _ = JS.InvokeVoidAsync("localStorage.setItem", "search_sort_desc", _searchSortDescending.ToString().ToLowerInvariant());
     }
 
     private async Task BulkAddToWatchlist()

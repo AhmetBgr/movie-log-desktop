@@ -22,6 +22,9 @@ public class ReadyMatch
     public string Title { get; set; } = "";
     public string Year { get; set; } = "";
     public string? PosterPath { get; set; }
+    /// <summary>Null until the details below were fetched.</summary>
+    public string? Overview { get; set; }
+    public int? Runtime { get; set; }
     /// <summary>Picked by the user, never replaced by automatic matching.</summary>
     public bool Manual { get; set; }
 }
@@ -151,6 +154,7 @@ public sealed class ReadyService : IDisposable
                 BuildTitles();
                 Notify();
                 await MatchNewTitlesAsync();
+                if (MatchError == null) await FetchDetailsAsync();
             } while (_rescanRequested && !_disposed);
         }
         finally
@@ -308,6 +312,46 @@ public sealed class ReadyService : IDisposable
         }
     }
 
+    /// <summary>Plot and length for the card view, once per title.</summary>
+    private async Task FetchDetailsAsync()
+    {
+        var missing = _matches.Where(kv => _parsedByKey.ContainsKey(kv.Key) && kv.Value is { TmdbId: > 0, Overview: null })
+            .Select(kv => kv.Value).GroupBy(m => (m.MediaType, m.TmdbId)).ToList();
+        try
+        {
+            foreach (var batch in missing.Chunk(8))
+            {
+                await Task.WhenAll(batch.Select(async same =>
+                {
+                    var details = await GetDetailsAsync(same.Key.MediaType, same.Key.TmdbId);
+                    foreach (var match in same)
+                        (match.Overview, match.Runtime) = details;
+                }));
+                if (_disposed) return;
+                await _storage.SaveAsync(MatchesKey, _matches);
+                Notify();
+            }
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
+        {
+            // Nice to have; the next scan tries again
+        }
+    }
+
+    private async Task<(string Overview, int? Runtime)> GetDetailsAsync(string type, int id)
+    {
+        using var response = await _http.GetAsync($"https://api.themoviedb.org/3/{type}/{id}?api_key={_watchlist.TmdbApiKey}");
+        if (response.StatusCode == System.Net.HttpStatusCode.NotFound) return ("", null); // removed from TMDB
+        response.EnsureSuccessStatusCode();
+        if (type == "tv")
+        {
+            var tv = await response.Content.ReadFromJsonAsync<TmdbTvResult>() ?? new();
+            return (tv.Overview ?? "", tv.EpisodeRunTime.Cast<int?>().FirstOrDefault());
+        }
+        var movie = await response.Content.ReadFromJsonAsync<TmdbMovie>() ?? new();
+        return (movie.Overview ?? "", movie.Runtime is > 0 ? movie.Runtime : null);
+    }
+
     private async Task<ReadyMatch> FindMatchAsync(ParsedMedia media)
     {
         var type = media.IsTv ? "tv" : "movie";
@@ -377,6 +421,7 @@ public sealed class ReadyService : IDisposable
         await _storage.SaveAsync(MatchesKey, _matches);
         BuildTitles();
         Notify();
+        await FetchDetailsAsync();
     }
 
     /// <summary>For things TMDB doesn't have.</summary>
@@ -446,6 +491,13 @@ public sealed class ReadyService : IDisposable
         return title.IsTv
             ? title.Files.GroupBy(f => f.Episode == null ? f.Path : $"{f.Season}x{f.Episode}").Average(g => g.Max(Of))
             : Of(NextUp(title));
+    }
+
+    /// <summary>Finished and available episodes, counting two copies of one as one.</summary>
+    public (int Done, int Total) Episodes(ReadyTitle title)
+    {
+        var episodes = title.Files.GroupBy(f => f.Episode == null ? f.Path : $"{f.Season}x{f.Episode}").ToList();
+        return (episodes.Count(g => g.Any(f => ProgressOf(f)?.Finished == true)), episodes.Count);
     }
 
     public void ForgetProgress(ReadyFile file) => _tracker.Clear(file.Path);

@@ -18,3 +18,8 @@ Web app: Data Hub > *Export whole save file*. Desktop app: Data Hub > import tha
 - `Ready/PlaybackTracker.cs` asks PotPlayer for the current file and position every 2 seconds while the app is open.
 - `Ready/ScreenshotGrabber.cs` takes the random screenshots. Needs ffmpeg: `winget install Gyan.FFmpeg`.
 - Folders, matches and progress stay on this PC: they are not in backups or Gist/Supabase sync.
+
+## What it remembers
+
+- `window.json` next to the data folder: window size, position, zoom and the last main page (`Desktop/WindowMemory.cs`).
+- View, sorting and open panels per tab: `localStorage` of the page; for Ready, the `ready_*` data files.

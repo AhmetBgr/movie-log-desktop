@@ -307,22 +307,22 @@
             {
                 IsMobile = await JS.InvokeAsync<bool>("uiHelpers.isMobile");
                 
-                var sTitle = await JS.InvokeAsync<string>("sessionStorage.getItem", $"afp_{Title}_title");
+                var sTitle = await JS.InvokeAsync<string>("localStorage.getItem", $"afp_{Title}_title");
                 if (sTitle != null) _showTitleSearch = sTitle == "1";
 
-                var sGenre = await JS.InvokeAsync<string>("sessionStorage.getItem", $"afp_{Title}_genre");
+                var sGenre = await JS.InvokeAsync<string>("localStorage.getItem", $"afp_{Title}_genre");
                 if (sGenre != null) _showGenre = sGenre == "1";
 
-                var sTypes = await JS.InvokeAsync<string>("sessionStorage.getItem", $"afp_{Title}_types");
+                var sTypes = await JS.InvokeAsync<string>("localStorage.getItem", $"afp_{Title}_types");
                 if (sTypes != null) _showTypes = sTypes == "1";
 
-                var sRanges = await JS.InvokeAsync<string>("sessionStorage.getItem", $"afp_{Title}_ranges");
+                var sRanges = await JS.InvokeAsync<string>("localStorage.getItem", $"afp_{Title}_ranges");
                 if (sRanges != null) _showRanges = sRanges == "1";
 
-                var sQuick = await JS.InvokeAsync<string>("sessionStorage.getItem", $"afp_{Title}_quick");
+                var sQuick = await JS.InvokeAsync<string>("localStorage.getItem", $"afp_{Title}_quick");
                 if (sQuick != null) _showQuick = sQuick == "1";
 
-                var sReaction = await JS.InvokeAsync<string>("sessionStorage.getItem", $"afp_{Title}_reaction");
+                var sReaction = await JS.InvokeAsync<string>("localStorage.getItem", $"afp_{Title}_reaction");
                 if (sReaction != null) _showReaction = sReaction == "1";
 
                 StateHasChanged();
@@ -333,12 +333,12 @@
 
     private async Task CloseSidebar() => await OnClose.InvokeAsync();
     
-    private async Task ToggleTitle() { _showTitleSearch = !_showTitleSearch; await JS.InvokeVoidAsync("sessionStorage.setItem", $"afp_{Title}_title", _showTitleSearch ? "1" : "0"); }
-    private async Task ToggleGenre() { _showGenre = !_showGenre; await JS.InvokeVoidAsync("sessionStorage.setItem", $"afp_{Title}_genre", _showGenre ? "1" : "0"); }
-    private async Task ToggleTypes() { _showTypes = !_showTypes; await JS.InvokeVoidAsync("sessionStorage.setItem", $"afp_{Title}_types", _showTypes ? "1" : "0"); }
-    private async Task ToggleRanges() { _showRanges = !_showRanges; await JS.InvokeVoidAsync("sessionStorage.setItem", $"afp_{Title}_ranges", _showRanges ? "1" : "0"); }
-    private async Task ToggleQuick() { _showQuick = !_showQuick; await JS.InvokeVoidAsync("sessionStorage.setItem", $"afp_{Title}_quick", _showQuick ? "1" : "0"); }
-    private async Task ToggleReaction() { _showReaction = !_showReaction; await JS.InvokeVoidAsync("sessionStorage.setItem", $"afp_{Title}_reaction", _showReaction ? "1" : "0"); }
+    private async Task ToggleTitle() { _showTitleSearch = !_showTitleSearch; await JS.InvokeVoidAsync("localStorage.setItem", $"afp_{Title}_title", _showTitleSearch ? "1" : "0"); }
+    private async Task ToggleGenre() { _showGenre = !_showGenre; await JS.InvokeVoidAsync("localStorage.setItem", $"afp_{Title}_genre", _showGenre ? "1" : "0"); }
+    private async Task ToggleTypes() { _showTypes = !_showTypes; await JS.InvokeVoidAsync("localStorage.setItem", $"afp_{Title}_types", _showTypes ? "1" : "0"); }
+    private async Task ToggleRanges() { _showRanges = !_showRanges; await JS.InvokeVoidAsync("localStorage.setItem", $"afp_{Title}_ranges", _showRanges ? "1" : "0"); }
+    private async Task ToggleQuick() { _showQuick = !_showQuick; await JS.InvokeVoidAsync("localStorage.setItem", $"afp_{Title}_quick", _showQuick ? "1" : "0"); }
+    private async Task ToggleReaction() { _showReaction = !_showReaction; await JS.InvokeVoidAsync("localStorage.setItem", $"afp_{Title}_reaction", _showReaction ? "1" : "0"); }
 
     private int GetGenreState(string g)
     {
