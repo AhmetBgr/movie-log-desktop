@@ -16,4 +16,5 @@ Web app: Data Hub > *Export whole save file*. Desktop app: Data Hub > import tha
 - `Ready/MediaNameParser.cs` reads title, year and episode from file and folder names.
 - `Ready/ReadyService.cs` scans and watches the folders and matches titles on TMDB.
 - `Ready/PlaybackTracker.cs` asks PotPlayer for the current file and position every 2 seconds while the app is open.
+- `Ready/ScreenshotGrabber.cs` takes the random screenshots. Needs ffmpeg: `winget install Gyan.FFmpeg`.
 - Folders, matches and progress stay on this PC: they are not in backups or Gist/Supabase sync.

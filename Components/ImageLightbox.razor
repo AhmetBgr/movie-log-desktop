@@ -88,6 +88,9 @@
     /// <summary>Small size shown instantly while the full image downloads; empty disables the placeholder.</summary>
     [Parameter] public string ThumbBaseUrl { get; set; } = "https://image.tmdb.org/t/p/w300";
 
+    /// <summary>Finds the small version of an image that isn't on TMDB; replaces ThumbBaseUrl.</summary>
+    [Parameter] public Func<string, string?>? ThumbFor { get; set; }
+
     // Plain DOM onload handler: gives the frame the image's aspect ratio and reveals it.
     private const string FrameSizeScript =
         "var f=this.parentElement;if(!f.dataset.ready){f.style.setProperty('--ar',this.naturalWidth/this.naturalHeight);f.dataset.ready='1';}";
@@ -158,7 +161,7 @@
         if (string.IsNullOrWhiteSpace(path)) return "";
         if (path.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || path.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
             return path;
-        if (path.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
+        if (path.StartsWith("data:", StringComparison.OrdinalIgnoreCase) || path.StartsWith("blob:", StringComparison.OrdinalIgnoreCase))
             return path;
 
         var baseUrl = BaseUrl?.TrimEnd('/') ?? "";
@@ -169,6 +172,7 @@
     // Only TMDB-relative paths have smaller sizes; absolute and data: URLs get no placeholder.
     private string? GetThumbUrl(string path)
     {
+        if (ThumbFor != null) return ThumbFor(path);
         if (string.IsNullOrWhiteSpace(path) || string.IsNullOrWhiteSpace(ThumbBaseUrl)) return null;
         if (path.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
             path.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ||

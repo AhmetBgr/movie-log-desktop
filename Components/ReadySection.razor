@@ -1,6 +1,7 @@
 @using MyPrivateWatchlist.Ready
 @inject ReadyService Ready
 @inject WatchlistService WatchlistSvc
+@inject IJSRuntime JS
 @implements IDisposable
 
 <div class="toolbar-primary">
@@ -90,7 +91,7 @@
                 var resume = progress is { Finished: false };
                 var watched = Ready.Watched(title);
                 <div class="ready-card" @key="title.Id">
-                    <div class="ready-poster" title="@(title.Match != null ? "Show details" : "Choose the right title")" @onclick="() => OpenAsync(title, item)">
+                    <div class="ready-poster poster-gallery-host" title="@(title.Match != null ? "Show details" : "Choose the right title")" @onclick="() => OpenAsync(title, item)">
                         @if (!string.IsNullOrEmpty(title.Match?.PosterPath))
                         {
                             <img src="https://image.tmdb.org/t/p/w342@(title.Match.PosterPath)" loading="lazy" alt="" />
@@ -107,6 +108,19 @@
                         {
                             <span class="ready-count">@title.Files.Count @(title.IsTv ? "episodes" : "files")</span>
                         }
+                        <button type="button" class="poster-gallery-btn @(_shotsFor == title.Id ? "is-loading" : "")"
+                                title="@ScreenshotHint(title)"
+                                aria-label="Screenshots" disabled="@(_shotsFor == title.Id)"
+                                @onclick="() => ShowScreenshotsAsync(title)" @onclick:stopPropagation="true">
+                            @if (_shotsFor == title.Id)
+                            {
+                                <span class="spinner-border poster-gallery-spinner" role="status"></span>
+                            }
+                            else
+                            {
+                                <i class="bi bi-images"></i>
+                            }
+                        </button>
                         @if (watched > 0)
                         {
                             <div class="ready-bar" title="@watched.ToString("0%") watched"><div style="width:@((watched * 100).ToString("0.#"))%"></div></div>
@@ -174,6 +188,9 @@
         </div>
     </div>
 }
+
+<ImageLightbox IsOpen="@(_shots.Count > 0)" IsOpenChanged="CloseScreenshots" Paths="_shots" Index="_shotIndex" IndexChanged="i => _shotIndex = i"
+               ThumbFor="path => _shotThumbs.GetValueOrDefault(path)" />
 
 @if (_fixing != null)
 {
@@ -340,6 +357,66 @@
         await Ready.SetMatchAsync(title, result);
     }
 
+    // ── Screenshots ──────────────────────────────────────────────────────
+
+    private const int ScreenshotCount = 20;
+    private List<string> _shots = new();
+    private Dictionary<string, string> _shotThumbs = new();
+    private int _shotIndex;
+    private string? _shotsFor;
+    private CancellationTokenSource? _shotsCancel;
+
+    private async Task ShowScreenshotsAsync(ReadyTitle title)
+    {
+        CloseScreenshots();
+        _message = null;
+        if (ScreenshotGrabber.FindFfmpeg() is not { } ffmpeg)
+        {
+            _message = "Screenshots need ffmpeg. Install it by running this in a terminal: winget install Gyan.FFmpeg";
+            return;
+        }
+
+        var cancel = _shotsCancel = new CancellationTokenSource();
+        _shotsFor = title.Id;
+        try
+        {
+            // The gallery opens with the first image, the rest join while it is open
+            await foreach (var image in ScreenshotGrabber.GrabAsync(ffmpeg, Ready.ScreenshotFiles(title).Select(f => f.Path).ToList(), ScreenshotCount, cancel.Token))
+            {
+                using var stream = new DotNetStreamReference(new MemoryStream(image));
+                var urls = await JS.InvokeAsync<string[]>("mediaShots.add", stream);
+                if (cancel.IsCancellationRequested)
+                {
+                    _ = JS.InvokeVoidAsync("mediaShots.release", (object)urls);
+                    return;
+                }
+                _shotThumbs[urls[0]] = urls[1];
+                _shots.Add(urls[0]);
+                StateHasChanged();
+            }
+            if (_shots.Count == 0) _message = $"Could not take screenshots from {title.Title}.";
+        }
+        catch (OperationCanceledException) { }
+        finally
+        {
+            if (_shotsCancel == cancel) _shotsFor = null;
+        }
+    }
+
+    private string ScreenshotHint(ReadyTitle title) => Ready.ScreenshotFiles(title).Count is > 1 and var n
+        ? $"Random screenshots from the first half of the first {n} episodes" : "Random screenshots from the first half";
+
+    private void CloseScreenshots()
+    {
+        _shotsCancel?.Cancel();
+        _shotsCancel = null;
+        _shotsFor = null;
+        if (_shots.Count > 0) _ = JS.InvokeVoidAsync("mediaShots.release", (object)_shots.Concat(_shotThumbs.Values).ToArray());
+        _shots = new();
+        _shotThumbs = new();
+        _shotIndex = 0;
+    }
+
     private static string StatusLabel(WatchlistStatus status) => status switch
     {
         WatchlistStatus.Pending => "Watchlist",
@@ -350,6 +427,7 @@
 
     public void Dispose()
     {
+        CloseScreenshots();
         Ready.OnChanged -= Refresh;
         WatchlistSvc.OnStateChanged -= Refresh;
     }

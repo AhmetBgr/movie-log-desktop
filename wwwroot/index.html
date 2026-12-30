@@ -128,6 +128,20 @@
                 URL.revokeObjectURL(url);
             }
         };
+        // Screenshots for the gallery. The page keeps each image once and hands out short URLs, plus a small version
+        // that shows at once while the full one is decoded (like the w300 images from TMDB).
+        window.mediaShots = {
+            add: async function (streamRef) {
+                var blob = new Blob([await streamRef.arrayBuffer()], { type: "image/jpeg" });
+                var small = await createImageBitmap(blob, { resizeWidth: 480, resizeQuality: "medium" });
+                var canvas = new OffscreenCanvas(small.width, small.height);
+                canvas.getContext("2d").drawImage(small, 0, 0);
+                small.close();
+                var thumb = await canvas.convertToBlob({ type: "image/jpeg", quality: 0.8 });
+                return [URL.createObjectURL(blob), URL.createObjectURL(thumb)];
+            },
+            release: function (urls) { urls.forEach(function (u) { URL.revokeObjectURL(u); }); }
+        };
         window.openOnMenu = {
             _initialized: false,
             init: function () {

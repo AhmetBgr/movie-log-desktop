@@ -429,6 +429,15 @@ public sealed class ReadyService : IDisposable
         return title.Files.SkipWhile(f => f != last).FirstOrDefault(f => (f.Season, f.Episode) != (last.Season, last.Episode)) ?? last;
     }
 
+    /// <summary>Where screenshots come from: every episode in the first half of the ones on disk, or the film itself.</summary>
+    public List<ReadyFile> ScreenshotFiles(ReadyTitle title)
+    {
+        if (!title.IsTv) return [NextUp(title)];
+        // Files are in episode order; of two copies of an episode one is enough
+        var episodes = title.Files.DistinctBy(f => f.Episode == null ? f.Path : $"{f.Season}x{f.Episode}").ToList();
+        return episodes.Take((episodes.Count + 1) / 2).ToList();
+    }
+
     /// <summary>0 to 1. For a show, how much of the episodes on disk has been watched.</summary>
     public double Watched(ReadyTitle title)
     {
