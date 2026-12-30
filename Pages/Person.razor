@@ -1,0 +1,848 @@
+@page "/person/{Id:int}"
+@using MyPrivateWatchlist.Models
+@using MyPrivateWatchlist.Components
+@inject MyPrivateWatchlist.Services.WatchlistService WatchlistSvc
+@inject NavigationManager NavManager
+@inject HttpClient Http
+@inject IJSRuntime JS
+@implements IDisposable
+
+<PageTitle>@(person?.Name ?? "Person Profile")</PageTitle>
+
+<div class="page-shell">
+    <!-- Navbar with Back Button -->
+    <div class="toolbar-primary sticky-top bg-white border-bottom px-3 py-2">
+        <button class="btn btn-link text-dark p-0 me-3 d-flex align-items-center text-decoration-none" @onclick="GoBack">
+            <i class="bi bi-arrow-left fs-4"></i>
+            <span class="ms-2 fw-bold">Back</span>
+        </button>
+        <div class="tb-divider"></div>
+        <span class="text-secondary small fw-bold text-uppercase tracking-wider">Person Profile</span>
+    </div>
+
+    @if (isLoading)
+    {
+        <div class="d-flex align-items-center justify-content-center p-5" style="min-height: 70vh;">
+            <div class="spinner-border text-primary" style="width: 3rem; height: 3rem;" role="status">
+                <span class="visually-hidden">Loading...</span>
+            </div>
+        </div>
+    }
+    else if (person != null)
+    {
+        <div class="page-content scroll-y p-0">
+            <!-- Header Section -->
+            <div class="position-relative">
+                <div class="person-header-bg" style="background-image: url(@credits?.Cast?.FirstOrDefault(c => !string.IsNullOrEmpty(c.BackdropPath))?.FullBackdropUrl);"></div>
+                <div class="table-wrap px-3 py-5 person-header-content position-relative">
+                    <div class="row g-4 align-items-end">
+                        <div class="col-auto">
+                            <div class="person-poster shadow-lg">
+                                <img src="@person.FullProfileUrl" class="img-fluid" alt="@person.Name" />
+                            </div>
+                        </div>
+                        <div class="col">
+                            <h1 class="person-name">@person.Name</h1>
+                            <div class="person-meta d-flex flex-wrap gap-3">
+                                @if (!string.IsNullOrEmpty(person.Birthday))
+                                {
+                                    <div class="meta-item">
+                                        <i class="bi bi-calendar3 me-2"></i>
+                                        Born: @person.Birthday
+                                        @if (!string.IsNullOrEmpty(person.PlaceOfBirth))
+                                        {
+                                            <span> in @person.PlaceOfBirth</span>
+                                        }
+                                    </div>
+                                }
+                                @if (!string.IsNullOrEmpty(person.KnownForDepartment))
+                                {
+                                    <div class="meta-item">
+                                        <i class="bi bi-briefcase me-2"></i>
+                                        @KnownForCategoryLabel
+                                    </div>
+                                }
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="table-wrap px-3 py-4">
+                <div class="row g-4">
+                    <div class="col-12">
+                        <!-- Quick Stats / Personal Info -->
+                        <div class="d-flex flex-wrap gap-4 mb-5 p-4 rounded-4 bg-light bg-opacity-50 border shadow-sm">
+                            <div class="stat-item">
+                                <div class="stat-label">Known For</div>
+                                <div class="stat-value">@KnownForCategoryLabel</div>
+                            </div>
+                            <div class="tb-divider d-none d-md-block"></div>
+                            <div class="stat-item">
+                                <div class="stat-label">Gender</div>
+                                <div class="stat-value">@(person.Gender == 1 ? "Female" : (person.Gender == 2 ? "Male" : "Not specified"))</div>
+                            </div>
+                            @if (!string.IsNullOrEmpty(person.Deathday))
+                            {
+                                <div class="tb-divider d-none d-md-block"></div>
+                                <div class="stat-item">
+                                    <div class="stat-label">Died</div>
+                                    <div class="stat-value">@person.Deathday</div>
+                                </div>
+                            }
+                            @if (person.AlsoKnownAs?.Any() == true)
+                            {
+                                <div class="tb-divider d-none d-md-block"></div>
+                                <div class="stat-item flex-grow-1">
+                                    <div class="stat-label">Also Known As</div>
+                                    <div class="stat-value text-secondary small">@string.Join(", ", person.AlsoKnownAs.Take(3))</div>
+                                </div>
+                            }
+                        </div>
+
+                        @if (KnownForCredits.Any())
+                        {
+                            <section class="mb-5">
+                                <h2 class="section-title mb-4">
+                                    Known For
+                                    <span class="badge rounded-pill bg-light border text-dark ms-2">@KnownForCategoryLabel</span>
+                                </h2>
+                                <div class="row row-cols-3 row-cols-sm-4 row-cols-md-5 row-cols-lg-5 g-2">
+                                    @foreach (var credit in KnownForCredits)
+                                    {
+                                        <div class="col">
+                                            <div class="movie-card" @onclick="() => OpenMovie(credit)">
+                                                <div class="movie-poster-wrap shadow-sm poster-gallery-host" data-poster-preview="@($"https://image.tmdb.org/t/p/w500{credit.PosterPath}")">
+                                                    <img src="@credit.FullPosterUrl" class="movie-poster" alt="@(credit.Title ?? credit.Name)" />
+                                                    <PosterGalleryButton TmdbId="credit.Id" MediaType="@credit.MediaType" Title="@credit.DisplayTitle"
+                                                                         PosterPath="@credit.PosterPath" ShowDetails="() => OpenMovie(credit)" />
+                                                </div>
+                                                <div class="movie-info p-1">
+                                                    <div class="movie-title" title="@(credit.Title ?? credit.Name)" style="@GetTitleStyle(credit.Title ?? credit.Name)">@(credit.Title ?? credit.Name)</div>
+                                                    <div class="movie-meta d-flex justify-content-between" style="font-size: 0.65rem;">
+                                                        <span>@(credit.Year > 0 ? credit.Year.ToString() : "N/A")</span>
+                                                        @if (credit.VoteAverage > 0)
+                                                        {
+                                                            <span class="text-warning fw-bold"><i class="bi bi-star-fill smaller me-1"></i>@(credit.VoteAverage.ToString("F1"))</span>
+                                                        }
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    }
+                                </div>
+                            </section>
+                        }
+
+                        <section class="mb-5 border-top pt-4">
+                            <h2 class="section-title">Biography</h2>
+                            <div class="biography-text @(showFullBio ? "" : "bio-collapsed")">
+                                @if (string.IsNullOrEmpty(person.Biography))
+                                {
+                                    <p class="text-secondary fs-5 opacity-75">No biography available for this person.</p>
+                                }
+                                else
+                                {
+                                    @((MarkupString)person.Biography.Replace("\n", "<br/>"))
+                                }
+                            </div>
+                            @if (!string.IsNullOrEmpty(person.Biography) && person.Biography.Length > 400)
+                            {
+                                <button class="btn btn-sm btn-outline-secondary rounded-pill mt-3 fw-bold px-3 py-1" @onclick="() => showFullBio = !showFullBio">
+                                    @(showFullBio ? "Read Less" : "Read More")
+                                </button>
+                            }
+                        </section>
+
+                        @if (credits?.Cast?.Any() == true || credits?.Crew?.Any() == true)
+                        {
+                            <section>
+                                @{
+                                    var filmographyCredits = SortedCredits.ToList();
+                                    // One library lookup per render for all the counts below.
+                                    var watchedLookup = BuildWatchedLookup();
+                                    var roleCredits = CreditsForRole(filmographyRole).ToList();
+                                }
+
+                                <div class="filmo-header">
+                                    <h2 class="section-title mb-0">Full Filmography</h2>
+                                    <span class="filmo-count">@filmographyCredits.Count</span>
+                                </div>
+
+                                <div class="filmo-bar">
+                                    <div class="filmo-roles" role="group" aria-label="Role">
+                                        @foreach (var (role, icon) in FilmographyRoleButtons)
+                                        {
+                                            if (role != FilmographyRoleAll && role != filmographyRole && !HasFilmographyCreditsFor(role)) continue;
+                                            <button type="button" class="tb-btn @(filmographyRole == role ? "active" : "")"
+                                                    @onclick="() => SetFilmographyRole(role)"
+                                                    aria-pressed="@(filmographyRole == role)">
+                                                <i class="bi @icon"></i>
+                                                <span>@role</span>
+                                                <span class="filmo-n">@ApplyWatchFilter(CreditsForRole(role), watchFilter, watchedLookup).Count()</span>
+                                            </button>
+                                        }
+                                    </div>
+
+                                    <div class="filmo-controls">
+                                        <div class="filmo-seg" role="group" aria-label="Watch status">
+                                            <button type="button" class="tb-btn @(watchFilter == WatchFilterAll ? "active" : "")"
+                                                    @onclick="() => SetWatchFilter(WatchFilterAll)"
+                                                    aria-pressed="@(watchFilter == WatchFilterAll)">
+                                                <i class="bi bi-collection"></i>
+                                                <span>All</span>
+                                                <span class="filmo-n">@ApplyWatchFilter(roleCredits, WatchFilterAll, watchedLookup).Count()</span>
+                                            </button>
+                                            <button type="button" class="tb-btn @(watchFilter == WatchFilterWatched ? "active" : "")"
+                                                    @onclick="() => SetWatchFilter(WatchFilterWatched)"
+                                                    aria-pressed="@(watchFilter == WatchFilterWatched)">
+                                                <i class="bi bi-eye"></i>
+                                                <span>Watched</span>
+                                                <span class="filmo-n">@ApplyWatchFilter(roleCredits, WatchFilterWatched, watchedLookup).Count()</span>
+                                            </button>
+                                            <button type="button" class="tb-btn @(watchFilter == WatchFilterUnwatched ? "active" : "")"
+                                                    @onclick="() => SetWatchFilter(WatchFilterUnwatched)"
+                                                    aria-pressed="@(watchFilter == WatchFilterUnwatched)">
+                                                <i class="bi bi-eye-slash"></i>
+                                                <span>Unwatched</span>
+                                                <span class="filmo-n">@ApplyWatchFilter(roleCredits, WatchFilterUnwatched, watchedLookup).Count()</span>
+                                            </button>
+                                        </div>
+
+                                        <div class="filmo-seg" role="group" aria-label="Sort">
+                                            <button type="button" class="tb-btn @(sortColumn == "Rating" ? "active" : "")" @onclick='() => SetSort("Rating")'>
+                                                <i class="bi @(sortColumn == "Rating" && sortDescending ? "bi-star-fill" : "bi-star")"></i>
+                                                <span>Rating</span>
+                                            </button>
+                                            <button type="button" class="tb-btn @(sortColumn == "Popularity" ? "active" : "")" @onclick='() => SetSort("Popularity")'>
+                                                <i class="bi bi-graph-up"></i>
+                                                <span>Popularity</span>
+                                            </button>
+                                            <button type="button" class="tb-btn @(sortColumn == "Year" ? "active" : "")" @onclick='() => SetSort("Year")'>
+                                                <i class="bi @(sortColumn == "Year" ? (sortDescending ? "bi-sort-numeric-down-alt" : "bi-sort-numeric-up") : "bi-calendar-event")"></i>
+                                                <span>Year</span>
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                @if (filmographyCredits.Count == 0)
+                                {
+                                    <div class="text-secondary fs-6 opacity-75">
+                                        No @(watchFilter == WatchFilterAll ? "" : watchFilter.ToLowerInvariant() + " ")credits found for <span class="fw-bold">@filmographyRole</span>.
+                                    </div>
+                                }
+                                else
+                                {
+                                    <div class="row row-cols-2 row-cols-sm-3 row-cols-md-4 row-cols-lg-5 row-cols-xl-6 g-3 g-md-4">
+                                    @foreach (var credit in filmographyCredits)
+                                    {
+                                        <div class="col">
+                                            <div class="movie-card" @onclick="() => OpenMovie(credit)">
+                                                <div class="movie-poster-wrap shadow-sm poster-gallery-host" data-poster-preview="@($"https://image.tmdb.org/t/p/w500{credit.PosterPath}")">
+                                                    <img src="@credit.FullPosterUrl" class="movie-poster" alt="@(credit.Title ?? credit.Name)" />
+                                                    <PosterGalleryButton TmdbId="credit.Id" MediaType="@credit.MediaType" Title="@credit.DisplayTitle"
+                                                                         PosterPath="@credit.PosterPath" ShowDetails="() => OpenMovie(credit)" />
+                                                </div>
+                                                <div class="movie-info p-2">
+                                                    <div class="movie-title" title="@(credit.Title ?? credit.Name)" style="@GetTitleStyle(credit.Title ?? credit.Name)">@(credit.Title ?? credit.Name)</div>
+                                                    <div class="movie-meta d-flex justify-content-between">
+                                                        <span>@(credit.Year > 0 ? credit.Year.ToString() : "N/A")</span>
+                                                        @if (credit.VoteAverage > 0)
+                                                        {
+                                                            <span class="text-warning fw-bold"><i class="bi bi-star-fill smaller me-1"></i>@(credit.VoteAverage.ToString("F1"))</span>
+                                                        }
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    }
+                                    </div>
+                                }
+                            </section>
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+<style>
+    .person-header-bg {
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 100%;
+        background-size: cover;
+        background-position: center 20%;
+        filter: blur(40px) brightness(0.4);
+        opacity: 0.6;
+        z-index: 0;
+        transition: background-image 0.2s ease;
+    }
+
+    .person-header-content {
+        z-index: 1;
+        color: #fff;
+    }
+
+    .person-poster {
+        width: 180px;
+        border-radius: 20px;
+        overflow: hidden;
+        border: 4px solid #fff;
+        background: #f0f0f0;
+    }
+
+    .person-name {
+        font-size: 3.5rem;
+        font-weight: 900;
+        margin-bottom: 12px;
+        line-height: 1.1;
+        text-shadow: 0 4px 12px rgba(0,0,0,0.3);
+    }
+
+    .meta-item {
+        font-size: 1.1rem;
+        font-weight: 500;
+        opacity: 0.9;
+    }
+
+    .section-title {
+        font-size: 1.8rem;
+        font-weight: 800;
+        color: #1a1a2e;
+        margin-bottom: 24px;
+        position: relative;
+    }
+
+    .biography-text {
+        font-size: 1.15rem;
+        line-height: 1.8;
+        color: #444;
+        max-width: 900px;
+        transition: max-height 0.3s ease;
+    }
+    
+    .bio-collapsed {
+        display: -webkit-box;
+        -webkit-line-clamp: 5;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+    }
+
+    .movie-card {
+        cursor: pointer;
+        transition: all 0.1s cubic-bezier(0.16, 1, 0.3, 1);
+        border-radius: 12px;
+        overflow: hidden;
+    }
+    
+    .movie-card:hover {
+        transform: translateY(-8px);
+    }
+
+    .movie-poster-wrap {
+        position: relative;
+        aspect-ratio: 2/3;
+        border-radius: 12px;
+        overflow: hidden;
+        box-shadow: 0 8px 24px rgba(0,0,0,0.12);
+    }
+
+    .movie-poster {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        transition: transform 0.2s ease;
+    }
+
+    .movie-card:hover .movie-poster {
+        transform: scale(1.05);
+    }
+
+    .movie-title {
+        font-weight: 700;
+        color: #1a1a2e;
+        margin-top: 6px;
+        white-space: normal;
+        line-height: 1.25;
+        margin-bottom: 4px;
+        word-break: break-word; /* ensure extremely long continuous words also wrap */
+    }
+
+    .movie-meta {
+        font-size: 0.75rem;
+        color: #666;
+        font-weight: 600;
+    }
+
+    .stat-item {
+        display: flex;
+        flex-direction: column;
+    }
+
+    .stat-label {
+        font-size: 0.72rem;
+        font-weight: 800;
+        color: #666;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        margin-bottom: 2px;
+    }
+
+    .stat-value {
+        font-size: 1rem;
+        font-weight: 700;
+        color: #1a1a2e;
+    }
+
+    .toolbar-primary .tb-btn.active {
+        background: #1a1a2e;
+        color: #fff;
+    }
+
+    .toolbar-primary .tb-btn {
+        border-radius: 999px;
+        border: none;
+        padding: 5px 15px;
+        transition: all 0.2s;
+        font-size: 0.8rem;
+        font-weight: 700;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+    }
+
+    .toolbar-primary .tb-btn:hover:not(.active) {
+        background: rgba(0,0,0,0.05);
+    }
+
+    /* ── Full Filmography filter bar ── */
+    .filmo-header {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin-bottom: 12px;
+    }
+    .filmo-count {
+        font-size: 0.8rem;
+        font-weight: 700;
+        color: #64748b;
+        background: #f1f5f9;
+        border-radius: 999px;
+        padding: 2px 10px;
+    }
+    .filmo-bar {
+        background: #fff;
+        border: 1px solid #e8eaed;
+        border-radius: 14px;
+        box-shadow: 0 2px 6px rgba(0,0,0,0.03);
+        margin-bottom: 24px;
+    }
+    .filmo-roles {
+        display: flex;
+        gap: 2px;
+        padding: 6px;
+        overflow-x: auto;
+        scrollbar-width: none;
+        -webkit-overflow-scrolling: touch;
+    }
+    .filmo-roles::-webkit-scrollbar { display: none; }
+    .filmo-controls {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 6px;
+        border-top: 1px solid #f0f1f3;
+    }
+    .filmo-seg {
+        display: inline-flex;
+        gap: 2px;
+        padding: 2px;
+        background: #f4f5f7;
+        border-radius: 10px;
+    }
+    .filmo-bar .tb-btn {
+        border-radius: 8px;
+        padding: 5px 12px;
+        font-size: 0.8rem;
+        font-weight: 600;
+        gap: 6px;
+    }
+    .filmo-seg .tb-btn:hover:not(.active) { background: #e8eaed; }
+    .filmo-n {
+        font-size: 0.68rem;
+        font-weight: 700;
+        color: #94a3b8;
+        font-variant-numeric: tabular-nums;
+    }
+    .filmo-bar .tb-btn.active .filmo-n { color: rgba(255,255,255,0.65); }
+
+    @@media (max-width: 767px) {
+        .filmo-bar { margin-bottom: 16px; }
+        .filmo-bar .tb-btn { padding: 6px 10px; font-size: 0.78rem; }
+        .filmo-controls {
+            flex-direction: column;
+            align-items: stretch;
+        }
+        .filmo-seg { display: flex; }
+        .filmo-seg .tb-btn {
+            flex: 1 1 0;
+            justify-content: center;
+            padding: 6px 4px;
+            min-width: 0;
+        }
+    }
+    @@media (max-width: 399px) {
+        .filmo-seg .tb-btn i { display: none; }
+    }
+
+    @@media (max-width: 768px) {
+        .person-name { font-size: 2.5rem; }
+        .person-poster { width: 140px; }
+        .biography-text { font-size: 1rem; }
+    }
+</style>
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    private TmdbPerson? person;
+    private TmdbPersonCombinedCredits? credits;
+    private bool isLoading = true;
+    private bool showFullBio = false;
+
+    private const string FilmographyRoleAll = "All";
+    private const string FilmographyRoleActing = "Acting";
+    private const string FilmographyRoleSelf = "Self";
+    private const string FilmographyRoleDirecting = "Directing";
+    private const string FilmographyRoleWriting = "Writing";
+    private const string FilmographyRoleCinematography = "Cinematography";
+    private const string FilmographyRoleCrew = "Crew";
+
+    private static readonly (string Role, string Icon)[] FilmographyRoleButtons =
+    {
+        (FilmographyRoleAll, "bi-grid-3x3-gap"),
+        (FilmographyRoleActing, "bi-people"),
+        (FilmographyRoleSelf, "bi-person-video2"),
+        (FilmographyRoleDirecting, "bi-camera-reels"),
+        (FilmographyRoleWriting, "bi-pencil-square"),
+        (FilmographyRoleCinematography, "bi-camera"),
+        (FilmographyRoleCrew, "bi-gear")
+    };
+
+    private static readonly HashSet<string> DirectingJobs = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Director",
+        "Co-Director",
+        "Series Director",
+        "Second Unit Director",
+        "Assistant Director",
+        "First Assistant Director",
+        "Second Assistant Director",
+        "Third Assistant Director"
+    };
+
+    private static readonly HashSet<string> WritingJobs = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Writer",
+        "Screenplay",
+        "Story",
+        "Teleplay",
+        "Novel",
+        "Comic Book",
+        "Original Story"
+    };
+
+    private static readonly HashSet<string> CinematographyJobs = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Director of Photography",
+        "Cinematography",
+        "Cinematographer"
+    };
+
+    private string filmographyRole = FilmographyRoleAll;
+
+    protected override void OnInitialized()
+    {
+        // Watched/unwatched filter follows library changes made from the side panel or gallery.
+        WatchlistSvc.OnStateChanged += HandleLibraryStateChanged;
+    }
+
+    private void HandleLibraryStateChanged() => InvokeAsync(StateHasChanged);
+
+    protected override async Task OnParametersSetAsync()
+    {
+        isLoading = true;
+        showFullBio = false;
+        filmographyRole = FilmographyRoleAll;
+        person = null;
+        credits = null;
+        StateHasChanged();
+
+        await WatchlistSvc.InitializeAsync();
+        try
+        {
+            var apiKey = WatchlistSvc.TmdbApiKey;
+            person = await Http.GetFromJsonAsync<TmdbPerson>($"https://api.themoviedb.org/3/person/{Id}?api_key={apiKey}");
+            credits = await Http.GetFromJsonAsync<TmdbPersonCombinedCredits>($"https://api.themoviedb.org/3/person/{Id}/combined_credits?api_key={apiKey}");
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error fetching person: {ex.Message}");
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private string sortColumn = "Year";
+    private bool sortDescending = true;
+
+    private void SetSort(string col)
+    {
+        if (sortColumn == col) sortDescending = !sortDescending;
+        else { sortColumn = col; sortDescending = true; }
+        StateHasChanged();
+    }
+
+    private void SetFilmographyRole(string role)
+    {
+        filmographyRole = role;
+        StateHasChanged();
+    }
+
+    private const string WatchFilterAll = "All";
+    private const string WatchFilterWatched = "Watched";
+    private const string WatchFilterUnwatched = "Unwatched";
+
+    // Kept across person pages, like a view preference.
+    private string watchFilter = WatchFilterAll;
+
+    private void SetWatchFilter(string filter)
+    {
+        watchFilter = filter;
+        StateHasChanged();
+    }
+
+    private IEnumerable<TmdbPersonCreditItem> ApplyWatchFilter(IEnumerable<TmdbPersonCreditItem> source)
+        => watchFilter == WatchFilterAll ? source : ApplyWatchFilter(source, watchFilter, BuildWatchedLookup());
+
+    private static IEnumerable<TmdbPersonCreditItem> ApplyWatchFilter(
+        IEnumerable<TmdbPersonCreditItem> source, string filter, (HashSet<string> ByTmdb, HashSet<string> ByTitle) watched)
+    {
+        if (filter == WatchFilterAll) return source;
+        var wantWatched = filter == WatchFilterWatched;
+        return source.Where(c => IsWatched(c, watched) == wantWatched);
+    }
+
+    private static bool IsTvTitleType(string? titleType) =>
+        !string.IsNullOrEmpty(titleType) &&
+        (titleType.Contains("Series", StringComparison.OrdinalIgnoreCase) || titleType.Contains("Mini", StringComparison.OrdinalIgnoreCase));
+
+    private static int LibraryYear(WatchlistItem item)
+    {
+        if (item.ParsedYear > 0) return item.ParsedYear;
+        var year = item.Year ?? "";
+        return year.Length >= 4 && int.TryParse(year.Substring(0, 4), out var y) ? y : 0;
+    }
+
+    // Watched library titles, keyed by TMDB id ("movie:123" / "tv:456") and by "title|year" for items without one.
+    private (HashSet<string> ByTmdb, HashSet<string> ByTitle) BuildWatchedLookup()
+    {
+        var byTmdb = new HashSet<string>();
+        var byTitle = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var item in WatchlistSvc.Items)
+        {
+            if (item.Status != WatchlistStatus.Watched) continue;
+            if (item.TmdbId is > 0)
+                byTmdb.Add($"{(IsTvTitleType(item.TitleType) ? "tv" : "movie")}:{item.TmdbId}");
+            if (!string.IsNullOrWhiteSpace(item.Title))
+                byTitle.Add($"{item.Title.Trim()}|{LibraryYear(item)}");
+        }
+        return (byTmdb, byTitle);
+    }
+
+    private static bool IsWatched(TmdbPersonCreditItem credit, (HashSet<string> ByTmdb, HashSet<string> ByTitle) watched)
+    {
+        var mediaType = string.IsNullOrEmpty(credit.MediaType) ? "movie" : credit.MediaType;
+        if (watched.ByTmdb.Contains($"{mediaType}:{credit.Id}")) return true;
+        return watched.ByTitle.Contains($"{credit.DisplayTitle.Trim()}|{credit.Year}");
+    }
+
+    private static IEnumerable<TmdbPersonCreditItem> NormalizeCredits(IEnumerable<TmdbPersonCreditItem> credits)
+    {
+        return credits
+            .Where(c => !string.IsNullOrEmpty(c.PosterPath))
+            .Where(c => !c.GenreIds.Contains(10767)); // exclude Talk/late-night shows
+    }
+
+    // Matches "Self", "Himself", "Herself (archive footage)", "Self - Host", "Themselves" etc.
+    private static readonly System.Text.RegularExpressions.Regex SelfCharacterRegex = new(
+        @"^\s*(self|himself|herself|themselves|themself)\b",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    private static bool IsSelfCredit(TmdbPersonCreditItem credit)
+    {
+        return !string.IsNullOrWhiteSpace(credit.Character) && SelfCharacterRegex.IsMatch(credit.Character);
+    }
+
+    private static bool IsDirectingCredit(TmdbPersonCreditItem credit)
+    {
+        if (string.IsNullOrWhiteSpace(credit.Job)) return false;
+        return DirectingJobs.Contains(credit.Job.Trim());
+    }
+
+    private static bool IsWritingCredit(TmdbPersonCreditItem credit)
+    {
+        if (string.IsNullOrWhiteSpace(credit.Job)) return false;
+        var job = credit.Job.Trim();
+        return WritingJobs.Contains(job) || job.Contains("writer", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool IsCinematographyCredit(TmdbPersonCreditItem credit)
+    {
+        if (string.IsNullOrWhiteSpace(credit.Job)) return false;
+        var job = credit.Job.Trim();
+        return CinematographyJobs.Contains(job)
+               || job.Contains("cinematograph", StringComparison.OrdinalIgnoreCase)
+               || job.Contains("photography", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private string? MapKnownForDepartmentToRole(string? knownForDepartment)
+    {
+        if (string.IsNullOrWhiteSpace(knownForDepartment)) return null;
+
+        return knownForDepartment.Trim() switch
+        {
+            "Acting" => FilmographyRoleActing,
+            "Directing" => FilmographyRoleDirecting,
+            "Writing" => FilmographyRoleWriting,
+            "Camera" => FilmographyRoleCinematography,
+            "Cinematography" => FilmographyRoleCinematography,
+            _ => null
+        };
+    }
+
+    private IEnumerable<TmdbPersonCreditItem> CreditsForRole(string role)
+    {
+        if (credits == null) return Enumerable.Empty<TmdbPersonCreditItem>();
+
+        IEnumerable<TmdbPersonCreditItem> filtered = role switch
+        {
+            FilmographyRoleActing => NormalizeCredits(credits.Cast).Where(c => !IsSelfCredit(c)),
+            FilmographyRoleSelf => NormalizeCredits(credits.Cast).Where(IsSelfCredit),
+            FilmographyRoleCrew => NormalizeCredits(credits.Crew),
+            FilmographyRoleDirecting => NormalizeCredits(credits.Crew).Where(IsDirectingCredit),
+            FilmographyRoleWriting => NormalizeCredits(credits.Crew).Where(IsWritingCredit),
+            FilmographyRoleCinematography => NormalizeCredits(credits.Crew).Where(IsCinematographyCredit),
+            _ => NormalizeCredits(credits.Cast.Concat(credits.Crew))
+        };
+
+        return filtered.DistinctBy(c => $"{c.MediaType}-{c.Id}");
+    }
+
+    private string PrimaryKnownForRole
+    {
+        get
+        {
+            if (person == null || credits == null) return FilmographyRoleAll;
+
+            // Prefer TMDB's declared known_for_department if it maps cleanly and has results.
+            var mapped = MapKnownForDepartmentToRole(person.KnownForDepartment);
+            if (!string.IsNullOrEmpty(mapped) && CreditsForRole(mapped).Any()) return mapped;
+
+            // Otherwise pick the biggest category based on available credits.
+            var candidates = new[]
+            {
+                FilmographyRoleActing,
+                FilmographyRoleDirecting,
+                FilmographyRoleWriting,
+                FilmographyRoleCinematography,
+                FilmographyRoleCrew
+            };
+
+            var best = candidates
+                .Select(r => new { Role = r, Count = CreditsForRole(r).Count() })
+                .OrderByDescending(x => x.Count)
+                .FirstOrDefault(x => x.Count > 0);
+
+            return best?.Role ?? FilmographyRoleAll;
+        }
+    }
+
+    private string KnownForCategoryLabel => PrimaryKnownForRole;
+
+    private IEnumerable<TmdbPersonCreditItem> FilmographyCredits => CreditsForRole(filmographyRole);
+
+    // Evaluate against the normalized (poster/genre filtered) set for a predictable UX.
+    private bool HasFilmographyCreditsFor(string role) => CreditsForRole(role).Any();
+
+    private IEnumerable<TmdbPersonCreditItem> SortedCredits
+    {
+        get
+        {
+            var all = ApplyWatchFilter(FilmographyCredits);
+
+            return sortColumn switch
+            {
+                "Year" => sortDescending 
+                    ? all.OrderByDescending(c => c.Year).ThenByDescending(c => c.Popularity)
+                    : all.OrderBy(c => c.Year).ThenByDescending(c => c.Popularity),
+                "Popularity" => sortDescending
+                    ? all.OrderByDescending(c => c.Popularity).ThenByDescending(c => c.VoteAverage)
+                    : all.OrderBy(c => c.Popularity).ThenByDescending(c => c.VoteAverage),
+                _ => sortDescending
+                    ? all.OrderByDescending(c => c.VoteAverage * (c.VoteCount > 10 ? 1 : 0.5)).ThenByDescending(c => c.Popularity)
+                    : all.OrderBy(c => c.VoteAverage * (c.VoteCount > 10 ? 1 : 0.5)).ThenByDescending(c => c.Popularity)
+            };
+        }
+    }
+
+    private IEnumerable<TmdbPersonCreditItem> KnownForCredits
+    {
+        get
+        {
+            if (credits == null) return Enumerable.Empty<TmdbPersonCreditItem>();
+            
+            var all = CreditsForRole(PrimaryKnownForRole).Where(c => !IsSelfCredit(c));
+
+            return all.OrderByDescending(c => c.Popularity * Math.Max(1, c.VoteCount)).Take(5);
+        }
+    }
+
+    private void GoBack()
+    {
+        _ = JS.InvokeVoidAsync("uiHelpers.historyBack");
+    }
+
+    private string GetTitleStyle(string? title)
+    {
+        if (string.IsNullOrEmpty(title)) return "font-size: 1.0rem;";
+        if (title.Length <= 15) return "font-size: 1.0rem;";
+        double newSize = Math.Max(0.7, 0.45 - ((title.Length - 15) * 0.005));
+        return $"font-size: {newSize.ToString(System.Globalization.CultureInfo.InvariantCulture)}rem;";
+    }
+
+    private async Task OpenMovie(TmdbPersonCreditItem credit)
+    {
+        var item = new TmdbSearchResultItem { 
+            Id = credit.Id, 
+            MediaType = credit.MediaType ?? "movie",
+            Title = credit.Title ?? credit.Name,
+            PosterPath = credit.PosterPath
+        };
+        await WatchlistSvc.ShowDetailsAsync(item);
+    }
+
+    public void Dispose()
+    {
+        WatchlistSvc.OnStateChanged -= HandleLibraryStateChanged;
+    }
+}

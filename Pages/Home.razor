@@ -1,0 +1,1781 @@
+﻿@page "/"
+@inject WatchlistService Watchlist
+@inject NavigationManager NavManager
+@implements IDisposable
+
+<PageTitle>Library Statistics</PageTitle>
+
+<div class="container py-4 home-stats" style="padding-left: 4.5px; padding-right: 4.5px;">
+    <style>
+        @@media (max-width: 768px) {
+            .home-stats.container {
+                padding-left: 8px !important;
+                padding-right: 8px !important;
+            }
+
+            .home-stat-card { padding: 16px !important; }
+            .home-kpi-value { font-size: 1.55rem !important; }
+            .home-activity-chart { height: 210px !important; }
+            .home-chart-label { font-size: 0.62rem !important; }
+        }
+
+        .stat-card {
+            background: transparent;
+            border-radius: 12px;
+            border: none;
+            padding: 20px;
+            height: 100%;
+        }
+
+        .stat-card-title {
+            font-size: 1.1rem;
+            font-weight: 700;
+            color: #333;
+            margin-bottom: 20px;
+            display: flex;
+            align-items: center;
+        }
+
+        .stat-card-title i {
+            margin-right: 8px;
+            color: #6366f1;
+        }
+
+        .director-link { transition: all 0.2s; }
+        .director-link:hover {
+            color: #6366f1 !important;
+            text-decoration: underline !important;
+        }
+
+        .bg-alternate { background: rgba(99, 102, 241, 0.05); }
+        .rating-row { transition: background 0.2s; }
+        .rating-row:hover { background: rgba(99, 102, 241, 0.08); }
+        .cursor-pointer { cursor: pointer; }
+
+        .rating-movie-title {
+            cursor: pointer;
+            transition: color 0.1s ease;
+        }
+
+        .rating-movie-title:hover { color: #f97316 !important; }
+        .home-like-icon { font-size: 0.72rem; vertical-align: middle; flex-shrink: 0; line-height: 0; }
+        .home-like-icon.liked { color: #22c55e; }
+        .home-like-icon.disliked { color: #ef4444; }
+        .extra-small { font-size: 0.75rem; }
+
+        .home-section-heading {
+            color: #0f172a;
+            font-size: 0.78rem;
+            font-weight: 800;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            margin-bottom: 12px;
+        }
+
+        .home-stat-card {
+            background: #fff;
+            border: 1px solid #e9edf3;
+            border-radius: 16px;
+            box-shadow: 0 8px 24px rgba(15, 23, 42, 0.035);
+            height: 100%;
+            padding: 20px;
+        }
+
+        .home-card-title {
+            color: #0f172a;
+            font-size: 1rem;
+            font-weight: 750;
+            margin: 0;
+        }
+
+        .home-card-subtitle {
+            color: #64748b;
+            font-size: 0.78rem;
+            margin-top: 3px;
+        }
+
+        .home-kpi {
+            background: #fff;
+            border: 1px solid #e9edf3;
+            border-radius: 14px;
+            color: inherit;
+            display: block;
+            height: 100%;
+            padding: 14px 15px;
+            text-decoration: none;
+            transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
+        }
+
+        .home-kpi:hover {
+            border-color: #c7d2fe;
+            box-shadow: 0 8px 20px rgba(99, 102, 241, 0.08);
+            color: inherit;
+            transform: translateY(-1px);
+        }
+
+        .home-kpi-icon {
+            align-items: center;
+            border-radius: 9px;
+            display: inline-flex;
+            height: 30px;
+            justify-content: center;
+            margin-bottom: 10px;
+            width: 30px;
+        }
+
+        .home-kpi-value {
+            color: #0f172a;
+            font-size: 1.75rem;
+            font-weight: 800;
+            letter-spacing: -0.04em;
+            line-height: 1;
+        }
+
+        .home-kpi-label {
+            color: #64748b;
+            font-size: 0.7rem;
+            font-weight: 750;
+            letter-spacing: 0.04em;
+            margin-top: 6px;
+            text-transform: uppercase;
+        }
+
+        .home-micro-stat {
+            background: #f8fafc;
+            border-radius: 10px;
+            min-width: 92px;
+            padding: 8px 11px;
+        }
+
+        .home-micro-value {
+            color: #0f172a;
+            display: block;
+            font-size: 0.95rem;
+            font-weight: 800;
+            line-height: 1.1;
+        }
+
+        .home-micro-label {
+            color: #64748b;
+            display: block;
+            font-size: 0.64rem;
+            font-weight: 700;
+            letter-spacing: 0.03em;
+            margin-top: 3px;
+            text-transform: uppercase;
+        }
+
+        .home-chart-scroll {
+            overflow-x: auto;
+            overflow-y: hidden;
+            padding-bottom: 4px;
+        }
+
+        .home-chart-scroll::-webkit-scrollbar { height: 4px; }
+        .home-chart-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+
+        .home-activity-chart {
+            align-items: stretch;
+            display: flex;
+            gap: 8px;
+            height: 230px;
+            min-width: 600px;
+            padding-top: 18px;
+        }
+
+        .home-activity-column {
+            align-items: center;
+            display: flex;
+            flex: 1;
+            flex-direction: column;
+            min-width: 34px;
+        }
+
+        .home-activity-count {
+            color: #475569;
+            font-size: 0.72rem;
+            font-weight: 800;
+            height: 20px;
+        }
+
+        .home-activity-track {
+            align-items: flex-end;
+            border-bottom: 1px solid #e2e8f0;
+            display: flex;
+            flex: 1;
+            justify-content: center;
+            width: 100%;
+        }
+
+        .home-activity-bar {
+            background: linear-gradient(180deg, #34d399 0%, #10b981 100%);
+            border-radius: 7px 7px 2px 2px;
+            min-height: 3px;
+            transition: height 0.35s ease, opacity 0.15s ease;
+            width: min(58%, 34px);
+        }
+
+        .home-activity-bar.empty { min-height: 0; opacity: 0.16; }
+        .home-activity-column:hover .home-activity-bar { opacity: 0.75; }
+
+        .home-chart-label {
+            color: #64748b;
+            font-size: 0.7rem;
+            font-weight: 700;
+            margin-top: 8px;
+        }
+
+        .home-rating-summary {
+            display: grid;
+            gap: 8px;
+            grid-template-columns: repeat(3, 1fr);
+            margin: 18px 0 22px;
+        }
+
+        .home-rating-summary > div {
+            background: #f8fafc;
+            border-radius: 10px;
+            padding: 10px 6px;
+            text-align: center;
+        }
+
+        .home-rating-summary strong {
+            display: block;
+            font-size: 1.25rem;
+            line-height: 1.1;
+        }
+
+        .home-rating-summary span {
+            color: #64748b;
+            display: block;
+            font-size: 0.62rem;
+            font-weight: 750;
+            letter-spacing: 0.04em;
+            margin-top: 5px;
+            text-transform: uppercase;
+        }
+
+        .home-histogram {
+            align-items: stretch;
+            display: flex;
+            gap: 4px;
+            height: 170px;
+        }
+
+        .home-histogram-column {
+            align-items: center;
+            background: transparent;
+            border: 0;
+            color: inherit;
+            display: flex;
+            flex: 1;
+            flex-direction: column;
+            min-width: 0;
+            padding: 0;
+        }
+
+        .home-histogram-count {
+            color: #64748b;
+            font-size: 0.65rem;
+            font-weight: 800;
+            height: 18px;
+        }
+
+        .home-histogram-track {
+            align-items: flex-end;
+            border-bottom: 1px solid #dbe3ec;
+            display: flex;
+            flex: 1;
+            justify-content: center;
+            width: 100%;
+        }
+
+        .home-histogram-fill {
+            border-radius: 5px 5px 0 0;
+            min-height: 2px;
+            opacity: 0.9;
+            transition: height 0.3s ease, opacity 0.15s ease;
+            width: 70%;
+        }
+
+        .home-histogram-column:hover .home-histogram-fill,
+        .home-histogram-column:focus .home-histogram-fill { opacity: 0.65; }
+        .home-histogram-column:disabled { cursor: default; }
+        .home-histogram-column:disabled:hover .home-histogram-fill { opacity: 0.9; }
+
+        .home-histogram-label {
+            color: #64748b;
+            font-size: 0.58rem;
+            font-weight: 700;
+            margin-top: 7px;
+            white-space: nowrap;
+        }
+
+        .home-reaction-bar {
+            background: #e2e8f0;
+            border-radius: 999px;
+            display: flex;
+            height: 24px;
+            margin: 24px 0 12px;
+            overflow: hidden;
+        }
+
+        .home-reaction-liked { background: #22c55e; }
+        .home-reaction-disliked { background: #ef4444; }
+        .home-reaction-unmarked { background: #cbd5e1; }
+
+        .home-reaction-list {
+            display: grid;
+            gap: 10px;
+            margin-top: 20px;
+        }
+
+        .home-reaction-row {
+            align-items: center;
+            display: grid;
+            gap: 10px;
+            grid-template-columns: 12px 1fr auto;
+        }
+
+        .home-reaction-dot { border-radius: 4px; height: 10px; width: 10px; }
+        .home-reaction-name { color: #334155; font-size: 0.86rem; font-weight: 650; }
+        .home-reaction-number { color: #0f172a; font-size: 0.86rem; font-weight: 800; }
+        .home-reaction-number small { color: #94a3b8; font-size: 0.72rem; font-weight: 650; margin-left: 4px; }
+
+        .home-insight-list { display: grid; gap: 17px; margin-top: 20px; }
+        .home-insight-row { min-width: 0; }
+
+        .home-insight-heading {
+            align-items: baseline;
+            display: flex;
+            gap: 10px;
+            justify-content: space-between;
+            margin-bottom: 6px;
+        }
+
+        .home-insight-name {
+            background: none;
+            border: 0;
+            color: #1e293b;
+            font-size: 0.88rem;
+            font-weight: 750;
+            max-width: 58%;
+            overflow: hidden;
+            padding: 0;
+            text-decoration: none;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        button.home-insight-name:hover,
+        a.home-insight-name:hover { color: #6366f1; text-decoration: underline; }
+
+        .home-insight-values {
+            color: #64748b;
+            font-size: 0.72rem;
+            font-weight: 650;
+            text-align: right;
+            white-space: nowrap;
+        }
+
+        .home-insight-values strong { color: #334155; }
+
+        .home-progress-track {
+            background: #eef2f7;
+            border-radius: 999px;
+            height: 7px;
+            overflow: hidden;
+        }
+
+        .home-progress-fill {
+            background: linear-gradient(90deg, #818cf8, #6366f1);
+            border-radius: inherit;
+            height: 100%;
+        }
+
+        .home-profile-tabs {
+            background: #f1f5f9;
+            border-radius: 10px;
+            display: inline-flex;
+            gap: 3px;
+            padding: 3px;
+        }
+
+        .home-profile-tab {
+            background: transparent;
+            border: 0;
+            border-radius: 8px;
+            color: #64748b;
+            font-size: 0.75rem;
+            font-weight: 750;
+            padding: 7px 11px;
+        }
+
+        .home-profile-tab.active {
+            background: #fff;
+            box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12);
+            color: #4338ca;
+        }
+
+        .home-profile-grid {
+            display: grid;
+            gap: 14px 28px;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            margin-top: 22px;
+        }
+
+        @@media (max-width: 768px) {
+            .home-profile-grid { grid-template-columns: 1fr; }
+            .home-profile-tabs { display: flex; width: 100%; }
+            .home-profile-tab { flex: 1; padding-left: 6px; padding-right: 6px; }
+            .home-insight-heading { align-items: stretch; flex-direction: column; gap: 3px; }
+            .home-insight-name { max-width: 100%; }
+            .home-insight-values { text-align: left; white-space: normal; }
+        }
+
+        .home-profile-row {
+            align-items: center;
+            display: grid;
+            gap: 10px;
+            grid-template-columns: minmax(72px, 120px) 1fr 34px;
+        }
+
+        .home-profile-label {
+            color: #334155;
+            font-size: 0.78rem;
+            font-weight: 700;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .home-profile-count { color: #475569; font-size: 0.75rem; font-weight: 800; text-align: right; }
+        .home-empty { color: #94a3b8; font-size: 0.85rem; padding: 28px 0; text-align: center; }
+
+        .home-see-more {
+            align-items: center;
+            background: transparent;
+            border: 0;
+            color: #4f46e5;
+            display: inline-flex;
+            flex-shrink: 0;
+            font-size: 0.78rem;
+            font-weight: 750;
+            gap: 5px;
+            padding: 3px 0;
+        }
+
+        .home-see-more:hover,
+        .home-see-more:focus-visible { color: #312e81; text-decoration: underline; }
+
+        .home-stats-modal-backdrop {
+            align-items: center;
+            background: rgba(15, 23, 42, 0.68);
+            display: flex;
+            inset: 0;
+            justify-content: center;
+            padding: 24px;
+            position: fixed;
+            z-index: 1100;
+        }
+
+        .home-stats-modal {
+            background: #fff;
+            border-radius: 18px;
+            box-shadow: 0 28px 80px rgba(15, 23, 42, 0.3);
+            display: flex;
+            flex-direction: column;
+            max-height: min(88vh, 860px);
+            max-width: 1120px;
+            overflow: hidden;
+            width: 100%;
+        }
+
+        .home-stats-modal-header {
+            align-items: flex-start;
+            border-bottom: 1px solid #e9edf3;
+            display: flex;
+            gap: 18px;
+            justify-content: space-between;
+            padding: 20px 24px;
+        }
+
+        .home-stats-modal-body {
+            overflow-x: hidden;
+            overflow-y: auto;
+            overscroll-behavior: contain;
+            padding: 22px 24px 26px;
+        }
+
+        .home-modal-close {
+            align-items: center;
+            background: #f1f5f9;
+            border: 0;
+            border-radius: 50%;
+            color: #475569;
+            display: inline-flex;
+            flex: 0 0 auto;
+            height: 34px;
+            justify-content: center;
+            width: 34px;
+        }
+
+        .home-modal-kpis {
+            display: grid;
+            gap: 10px;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            margin-bottom: 22px;
+        }
+
+        .home-modal-kpi {
+            background: #f8fafc;
+            border: 1px solid #eef2f7;
+            border-radius: 12px;
+            padding: 13px;
+        }
+
+        .home-modal-kpi { min-width: 0; }
+        .home-modal-kpi strong { color: #0f172a; display: block; font-size: 1.3rem; line-height: 1.1; }
+        .home-modal-kpi strong small { color: #64748b; font-size: 0.75rem; font-weight: 700; }
+        .home-modal-kpi span { color: #64748b; display: block; font-size: 0.67rem; font-weight: 750; margin-top: 5px; text-transform: uppercase; }
+        .home-modal-kpi em { color: #94a3b8; display: block; font-size: 0.72rem; font-style: normal; font-weight: 650; margin-top: 4px; }
+        .home-modal-kpi em.up { color: #059669; }
+        .home-modal-kpi em.down { color: #dc2626; }
+        .home-modal-section-title { color: #334155; font-size: 0.78rem; font-weight: 800; letter-spacing: 0.05em; margin: 22px 0 10px; text-transform: uppercase; }
+        .home-modal-section-title small { color: #94a3b8; font-size: 0.68rem; font-weight: 650; letter-spacing: 0; margin-left: 6px; text-transform: none; }
+        .home-modal-grid { display: grid; gap: 0 22px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .home-modal-chart { min-width: 0; }
+        .home-apex { margin-left: -6px; margin-right: -6px; min-height: 1px; }
+        .home-apex.clickable, .home-modal-chart.clickable { cursor: pointer; }
+        .home-apex-tooltip { display: grid; gap: 2px; padding: 8px 10px; }
+        .home-apex-tooltip strong { color: #0f172a; font-size: 0.8rem; }
+        .home-apex-tooltip span { color: #64748b; font-size: 0.72rem; }
+        .home-table-link { background: none; border: 0; color: inherit; font-weight: inherit; padding: 0; text-align: left; text-decoration: none; }
+        .home-table-link:hover { color: #4f46e5; text-decoration: underline; }
+        .home-rank-list { counter-reset: rank; display: grid; gap: 6px; list-style: none; margin: 0; padding: 0; }
+        .home-rank-list li { align-items: baseline; border-bottom: 1px solid #f1f5f9; display: grid; font-size: 0.85rem; gap: 10px; grid-template-columns: 44px minmax(0, 1fr) auto; padding: 4px 2px; }
+        .home-rank-list li strong { font-variant-numeric: tabular-nums; text-align: right; }
+        .home-rank-list li .home-table-link { color: #1e293b; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .home-rank-list li small { color: #94a3b8; font-size: 0.72rem; white-space: nowrap; }
+
+        .home-modal-table {
+            border: 1px solid #e9edf3;
+            border-radius: 12px;
+            overflow: hidden;
+        }
+
+        .home-modal-table-row {
+            align-items: center;
+            border-bottom: 1px solid #eef2f7;
+            display: grid;
+            gap: 12px;
+            grid-template-columns: minmax(120px, 1.5fr) repeat(3, minmax(70px, 0.7fr));
+            padding: 10px 13px;
+        }
+
+        .home-modal-table-row:last-child { border-bottom: 0; }
+        .home-modal-table-row.header { background: #f8fafc; color: #64748b; font-size: 0.66rem; font-weight: 800; text-transform: uppercase; }
+        .home-modal-table-row > :not(:first-child) { text-align: right; }
+        .home-modal-table-name { color: #1e293b; font-size: 0.84rem; font-weight: 750; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        button.home-modal-table-name, a.home-modal-table-name { background: none; border: 0; padding: 0; text-align: left; text-decoration: none; }
+        button.home-modal-table-name:hover, a.home-modal-table-name:hover { color: #4f46e5; text-decoration: underline; }
+        .home-modal-table-value { color: #475569; font-size: 0.8rem; font-weight: 700; }
+
+        @@media (max-width: 575px) {
+            .home-stats-modal-backdrop { align-items: stretch; padding: 8px; }
+            .home-stats-modal { border-radius: 14px; max-height: none; }
+            .home-stats-modal-header { padding: 16px; }
+            .home-stats-modal-body { padding: 16px; }
+            .home-modal-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .home-modal-grid { grid-template-columns: 1fr; }
+            .home-modal-table { overflow-x: auto; }
+            .home-modal-table-row { min-width: 580px; }
+        }
+    </style>
+
+    <div class="mb-4 pb-3 border-bottom">
+        <h1 class="mb-1 fw-bolder text-dark">Statistics</h1>
+        <p class="text-muted mb-0">Useful patterns from your library and viewing activity.</p>
+    </div>
+
+    @if (RecentRatings.Any() || RecentWatchlist.Any())
+    {
+        <div class="row g-4 mb-4">
+            @if (RecentRatings.Any())
+            {
+                <div class="col-12 col-lg-6">
+                    <div class="stat-card h-100">
+                        <div class="stat-card-title justify-content-between">
+                            <div><i class="bi bi-clock-history"></i> Recent Ratings</div>
+                            <button class="btn btn-link text-decoration-none text-muted fw-bold p-0"
+                                    @onclick='() => NavManager.NavigateTo("library/watched")'
+                                    style="font-size: 0.85rem;">
+                                Show All <i class="bi bi-chevron-right small"></i>
+                            </button>
+                        </div>
+                        <div class="recent-ratings-list mt-1">
+                            @foreach (var (item, index) in RecentRatings.Select((v, i) => (v, i)))
+                            {
+                                var rating = item.Rating20 ?? 0;
+                                var color = Visuals.GetRatingColor(rating);
+
+                                <div class="rating-row d-flex align-items-center py-1 px-2 mb-1 @(index % 2 != 0 ? "bg-alternate" : "")" style="border-radius: 6px;">
+                                    <div class="d-flex align-items-baseline me-1" style="min-width: 26px;">
+                                        <span class="fw-bold" style="color: @color; font-size: 1.15rem; min-width: 28px; display: inline-block;">@rating</span>
+                                    </div>
+                                    <div class="text-dark d-flex flex-wrap align-items-baseline overflow-hidden" style="font-size: 1.1rem;">
+                                        <OpenOnMenu Item="item" ButtonClass="me-1" />
+                                        <span class="fw-bold rating-movie-title text-truncate" @onclick="() => Watchlist.ShowDetailsAsync(item)">@item.Title</span>
+                                        @if (item.IsLiked == true)
+                                        {
+                                            <i class="bi bi-hand-thumbs-up-fill home-like-icon liked ms-1" title="Liked"></i>
+                                        }
+                                        else if (item.IsLiked == false)
+                                        {
+                                            <i class="bi bi-hand-thumbs-down-fill home-like-icon disliked ms-1" title="Disliked"></i>
+                                        }
+                                        @if (!string.IsNullOrWhiteSpace(GetYearOnly(item.Year)))
+                                        {
+                                            <span class="text-muted opacity-50 mx-1">•</span>
+                                            <span class="text-muted small opacity-75">(@GetYearOnly(item.Year))</span>
+                                        }
+                                        <span class="text-muted opacity-50 mx-1 d-none d-sm-inline">•</span>
+                                        <span class="text-muted extra-small opacity-75 d-none d-sm-inline">@item.DateAdded.ToString("dd MMM yyyy")</span>
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                </div>
+            }
+
+            @if (RecentWatchlist.Any())
+            {
+                <div class="col-12 col-lg-6">
+                    <div class="stat-card h-100">
+                        <div class="stat-card-title justify-content-between">
+                            <div><i class="bi bi-bookmark-plus"></i> Recent Watchlist</div>
+                            <button class="btn btn-link text-decoration-none text-muted fw-bold p-0"
+                                    @onclick='() => NavManager.NavigateTo("library/watchlist")'
+                                    style="font-size: 0.85rem;">
+                                Show All <i class="bi bi-chevron-right small"></i>
+                            </button>
+                        </div>
+                        <div class="recent-watchlist-list mt-1">
+                            @foreach (var (item, index) in RecentWatchlist.Select((v, i) => (v, i)))
+                            {
+                                <div class="rating-row d-flex align-items-center py-1 px-2 mb-1 @(index % 2 != 0 ? "bg-alternate" : "")" style="border-radius: 6px;">
+                                    <div class="d-flex align-items-baseline me-1" style="min-width: 26px;">
+                                        <i class="bi bi-bookmark-fill" style="color: #64748b; font-size: 1rem;"></i>
+                                    </div>
+                                    <div class="text-dark d-flex flex-wrap align-items-baseline overflow-hidden" style="font-size: 1.1rem;">
+                                        <OpenOnMenu Item="item" ButtonClass="me-1" />
+                                        <span class="fw-bold rating-movie-title text-truncate" @onclick="() => Watchlist.ShowDetailsAsync(item)">@item.Title</span>
+                                        @if (item.IsLiked == true)
+                                        {
+                                            <i class="bi bi-hand-thumbs-up-fill home-like-icon liked ms-1" title="Liked"></i>
+                                        }
+                                        else if (item.IsLiked == false)
+                                        {
+                                            <i class="bi bi-hand-thumbs-down-fill home-like-icon disliked ms-1" title="Disliked"></i>
+                                        }
+                                        @if (!string.IsNullOrWhiteSpace(GetYearOnly(item.Year)))
+                                        {
+                                            <span class="text-muted opacity-50 mx-1">•</span>
+                                            <span class="text-muted small opacity-75">(@GetYearOnly(item.Year))</span>
+                                        }
+                                        <span class="text-muted opacity-50 mx-1 d-none d-sm-inline">•</span>
+                                        <span class="text-muted extra-small opacity-75 d-none d-sm-inline">@item.DateAdded.ToString("dd MMM yyyy")</span>
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+
+    @if (TotalCount == 0)
+    {
+        <div class="home-stat-card home-empty">
+            Add titles to your library to see statistics and viewing patterns here.
+        </div>
+    }
+    else
+    {
+        <div class="row g-4 align-items-stretch mb-4">
+        <section class="col-12 col-lg-4">
+        <div class="home-section-heading">At a glance</div>
+        <div class="row row-cols-2 row-cols-md-3 row-cols-lg-2 g-3">
+            <div class="col">
+                <a class="home-kpi" href="library">
+                    <span class="home-kpi-icon" style="background:#eef2ff;color:#4f46e5;"><i class="bi bi-collection-play"></i></span>
+                    <div class="home-kpi-value">@TotalCount</div>
+                    <div class="home-kpi-label">Total titles</div>
+                </a>
+            </div>
+            <div class="col">
+                <a class="home-kpi" href="library/watched">
+                    <span class="home-kpi-icon" style="background:#ecfdf5;color:#059669;"><i class="bi bi-check2-circle"></i></span>
+                    <div class="home-kpi-value">@WatchedCount</div>
+                    <div class="home-kpi-label">Watched</div>
+                </a>
+            </div>
+            <div class="col">
+                <a class="home-kpi" href="library/watching">
+                    <span class="home-kpi-icon" style="background:#eff6ff;color:#2563eb;"><i class="bi bi-play-circle"></i></span>
+                    <div class="home-kpi-value">@WatchingCount</div>
+                    <div class="home-kpi-label">Watching</div>
+                </a>
+            </div>
+            <div class="col">
+                <a class="home-kpi" href="library/watchlist">
+                    <span class="home-kpi-icon" style="background:#f8fafc;color:#64748b;"><i class="bi bi-bookmark"></i></span>
+                    <div class="home-kpi-value">@WatchlistCount</div>
+                    <div class="home-kpi-label">Watchlist</div>
+                </a>
+            </div>
+            <div class="col">
+                <a class="home-kpi" href="library/watched">
+                    <span class="home-kpi-icon" style="background:#fff7ed;color:#ea580c;"><i class="bi bi-star"></i></span>
+                    <div class="home-kpi-value">@RatedCount</div>
+                    <div class="home-kpi-label">Rated · @RatingCoveragePercent%</div>
+                </a>
+            </div>
+            <div class="col">
+                <div class="home-kpi">
+                    <span class="home-kpi-icon" style="background:#fefce8;color:#ca8a04;"><i class="bi bi-star-fill"></i></span>
+                    <div class="home-kpi-value" style="color:@Visuals.GetRatingColor(AvgRating);">@(RatedCount > 0 ? AvgRating.ToString("0.0") : "—")</div>
+                    <div class="home-kpi-label">Average rating</div>
+                </div>
+            </div>
+        </div>
+        </section>
+
+        <div class="col-12 col-lg-8">
+        <div class="home-stat-card h-100">
+            <div class="d-flex flex-column flex-lg-row justify-content-between gap-3 align-items-lg-start">
+                <div>
+                    <h2 class="home-card-title"><i class="bi bi-bar-chart-fill me-2" style="color:#10b981;"></i>Marked watched in @SelectedYear</h2>
+                    <div class="home-card-subtitle">Activity is based on the date a title was moved to Watched.</div>
+                </div>
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <div class="home-micro-stat">
+                        <span class="home-micro-value">@YearlyTotal</span>
+                        <span class="home-micro-label">Year total</span>
+                    </div>
+                    <div class="home-micro-stat">
+                        <span class="home-micro-value">@MonthlyAverage.ToString("0.0")</span>
+                        <span class="home-micro-label">Per month</span>
+                    </div>
+                    <div class="home-micro-stat">
+                        <span class="home-micro-value">@BusiestMonth</span>
+                        <span class="home-micro-label">Busiest month</span>
+                    </div>
+                    @if (AvailableYears.Count > 1)
+                    {
+                        <select aria-label="Activity year" class="form-select form-select-sm border-0 bg-light fw-bold" style="width:auto;cursor:pointer;" @onchange="OnYearChanged">
+                            @foreach (var year in AvailableYears)
+                            {
+                                <option value="@year" selected="@(year == SelectedYear)">@year</option>
+                            }
+                        </select>
+                    }
+                    <button type="button" class="home-see-more ms-1" @onclick='() => OpenExpandedStats(StatsSection.Activity)'>
+                        See more <i class="bi bi-arrows-angle-expand" aria-hidden="true"></i>
+                    </button>
+                </div>
+            </div>
+
+            <div class="home-apex mt-2" role="img" aria-label="Monthly watched activity for @SelectedYear">
+                <ApexChart @key="@($"act-{_statsVersion}")" TItem="ChartPoint" Options="MonthOptions" Height="@("240")">
+                    <ApexPointSeries TItem="ChartPoint" Items="MonthPoints" Name="Watched" SeriesType="SeriesType.Bar"
+                                     XValue="p => p.Label" YValue="p => p.Value" Color="#10b981" />
+                </ApexChart>
+            </div>
+        </div>
+        </div>
+        </div>
+
+        <div class="row g-4 mb-4">
+            <div class="col-12 col-lg-7">
+                <div class="home-stat-card">
+                    <div class="d-flex justify-content-between align-items-start gap-3">
+                        <div>
+                            <h2 class="home-card-title"><i class="bi bi-star-fill me-2" style="color:#f59e0b;"></i>Rating distribution</h2>
+                            <div class="home-card-subtitle">How your ratings are spread across watched titles. Select a range to open it in the library.</div>
+                        </div>
+                        <button type="button" class="home-see-more" @onclick='() => OpenExpandedStats(StatsSection.Ratings)'>
+                            See more <i class="bi bi-arrows-angle-expand" aria-hidden="true"></i>
+                        </button>
+                    </div>
+
+                    <div class="home-rating-summary">
+                        <div>
+                            <strong style="color:@Visuals.GetRatingColor(AvgRating);">@(RatedCount > 0 ? AvgRating.ToString("0.0") : "—")</strong>
+                            <span>Average</span>
+                        </div>
+                        <div>
+                            <strong style="color:@Visuals.GetRatingColor(MedianRating);">@(RatedCount > 0 ? MedianRating.ToString("0.0") : "—")</strong>
+                            <span>Median</span>
+                        </div>
+                        <div>
+                            <strong>@RatingCoveragePercent%</strong>
+                            <span>@RatedCount of @WatchedCount rated</span>
+                        </div>
+                    </div>
+
+                    @if (RatedCount > 0)
+                    {
+                        <div class="home-apex clickable" role="img" aria-label="Rating distribution">
+                            <ApexChart @key="@($"rate-{_statsVersion}")" TItem="ChartPoint" Options="RatingBucketOptions" Height="@("210")"
+                                       OnDataPointSelection="OnRatingBucketSelected">
+                                <ApexPointSeries TItem="ChartPoint" Items="RatingBucketPoints" Name="Titles" SeriesType="SeriesType.Bar"
+                                                 XValue="p => p.Label" YValue="p => p.Value" PointColor="p => p.Color ?? Visuals.PrimaryAccent" />
+                            </ApexChart>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="home-empty">Rate watched titles to see their distribution.</div>
+                    }
+                </div>
+            </div>
+
+            <div class="col-12 col-lg-5">
+                <div class="home-stat-card">
+                    <div class="d-flex justify-content-between align-items-start gap-3">
+                        <div>
+                            <h2 class="home-card-title"><i class="bi bi-hand-thumbs-up-fill me-2" style="color:#22c55e;"></i>Reactions</h2>
+                            <div class="home-card-subtitle">Likes and dislikes across your whole library.</div>
+                        </div>
+                        <button type="button" class="home-see-more" @onclick='() => OpenExpandedStats(StatsSection.Reactions)'>
+                            See more <i class="bi bi-arrows-angle-expand" aria-hidden="true"></i>
+                        </button>
+                    </div>
+
+                    <div class="home-apex mt-3" role="img" aria-label="@LikedCount liked, @DislikedCount disliked, @UnmarkedCount unmarked">
+                        <ApexChart @key="@($"react-{_statsVersion}")" TItem="ChartPoint" Options="DonutOptions" Height="@("220")">
+                            <ApexPointSeries TItem="ChartPoint" Items="ReactionPoints" Name="Titles" SeriesType="SeriesType.Donut"
+                                             XValue="p => p.Label" YValue="p => p.Value" />
+                        </ApexChart>
+                    </div>
+
+                    <div class="home-reaction-list">
+                        <div class="home-reaction-row">
+                            <span class="home-reaction-dot home-reaction-liked"></span>
+                            <span class="home-reaction-name">Liked</span>
+                            <span class="home-reaction-number">@LikedCount <small>@FormatPercent(LikePercentage)</small></span>
+                        </div>
+                        <div class="home-reaction-row">
+                            <span class="home-reaction-dot home-reaction-disliked"></span>
+                            <span class="home-reaction-name">Disliked</span>
+                            <span class="home-reaction-number">@DislikedCount <small>@FormatPercent(DislikePercentage)</small></span>
+                        </div>
+                        <div class="home-reaction-row">
+                            <span class="home-reaction-dot home-reaction-unmarked"></span>
+                            <span class="home-reaction-name">No reaction</span>
+                            <span class="home-reaction-number">@UnmarkedCount <small>@FormatPercent(UnmarkedPercentage)</small></span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="row g-4 mb-4">
+            <div class="col-12 col-lg-6">
+                <div class="home-stat-card">
+                    <div class="d-flex justify-content-between align-items-start gap-3">
+                        <div>
+                            <h2 class="home-card-title"><i class="bi bi-tags-fill me-2" style="color:#6366f1;"></i>Most watched genres</h2>
+                            <div class="home-card-subtitle">Volume, average rating, and like rate among reacted titles. Select a genre to open it in Watched.</div>
+                        </div>
+                        <button type="button" class="home-see-more" @onclick='() => OpenExpandedStats(StatsSection.Genres)'>
+                            See more <i class="bi bi-arrows-angle-expand" aria-hidden="true"></i>
+                        </button>
+                    </div>
+
+                    @if (GenreInsights.Any())
+                    {
+                        var maxGenreCount = GenreInsights.Max(x => x.Count);
+                        <div class="home-insight-list">
+                            @foreach (var genre in GenreInsights)
+                            {
+                                <div class="home-insight-row">
+                                    <div class="home-insight-heading">
+                                        <button class="home-insight-name text-start" title="Open @genre.Name in Watched" @onclick="() => OpenGenre(genre.Name)">@genre.Name</button>
+                                        <span class="home-insight-values">
+                                            <strong>@genre.Count</strong> watched
+                                            @if (genre.RatedCount > 0)
+                                            {
+                                                <span> · <strong style="color:@Visuals.GetRatingColor(genre.AverageRating ?? 0);">@(genre.AverageRating?.ToString("0.0"))</strong> avg (@genre.RatedCount)</span>
+                                            }
+                                            @if (genre.ReactionCount > 0)
+                                            {
+                                                <span> · @(genre.LikePercent.ToString("0"))% liked</span>
+                                            }
+                                        </span>
+                                    </div>
+                                    <div class="home-progress-track"><div class="home-progress-fill" style="width:@CssPercent(genre.Count * 100d / maxGenreCount);"></div></div>
+                                </div>
+                            }
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="home-empty">No watched genre data is available.</div>
+                    }
+                </div>
+            </div>
+
+            <div class="col-12 col-lg-6">
+                <div class="home-stat-card">
+                    <div class="d-flex justify-content-between align-items-start gap-3">
+                        <div>
+                            <h2 class="home-card-title"><i class="bi bi-person-video2 me-2" style="color:#0ea5e9;"></i>Most watched directors</h2>
+                            <div class="home-card-subtitle">Counts, rating samples, and like rates among reacted titles are shown together.</div>
+                        </div>
+                        <button type="button" class="home-see-more" @onclick='() => OpenExpandedStats(StatsSection.Directors)'>
+                            See more <i class="bi bi-arrows-angle-expand" aria-hidden="true"></i>
+                        </button>
+                    </div>
+
+                    @if (DirectorInsights.Any())
+                    {
+                        var maxDirectorCount = DirectorInsights.Max(x => x.Count);
+                        <div class="home-insight-list">
+                            @foreach (var director in DirectorInsights)
+                            {
+                                <div class="home-insight-row">
+                                    <div class="home-insight-heading">
+                                        <a href="@GetPersonNameUrl(director.Name)"
+                                           class="home-insight-name director-link"
+                                           title="Open @director.Name"
+                                           @onclick:preventDefault="true"
+                                           @onclick="() => NavManager.NavigateTo(GetPersonNameUrl(director.Name))">@director.Name</a>
+                                        <span class="home-insight-values">
+                                            <strong>@director.Count</strong> watched
+                                            @if (director.RatedCount > 0)
+                                            {
+                                                <span> · <strong style="color:@Visuals.GetRatingColor(director.AverageRating ?? 0);">@(director.AverageRating?.ToString("0.0"))</strong> avg (@director.RatedCount)</span>
+                                            }
+                                            @if (director.ReactionCount > 0)
+                                            {
+                                                <span> · @(director.LikePercent.ToString("0"))% liked</span>
+                                            }
+                                        </span>
+                                    </div>
+                                    <div class="home-progress-track"><div class="home-progress-fill" style="width:@CssPercent(director.Count * 100d / maxDirectorCount);background:linear-gradient(90deg,#38bdf8,#0ea5e9);"></div></div>
+                                </div>
+                            }
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="home-empty">No watched director data is available.</div>
+                    }
+                </div>
+            </div>
+        </div>
+
+        <div class="home-stat-card mb-4">
+            <div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3">
+                <div>
+                    <h2 class="home-card-title"><i class="bi bi-grid-1x2-fill me-2" style="color:#8b5cf6;"></i>Library profile</h2>
+                    <div class="home-card-subtitle">A compact view of the release eras, runtimes, and title types you have watched.</div>
+                </div>
+                <div class="d-flex flex-column align-items-lg-end gap-2">
+                    <div class="home-profile-tabs" role="tablist" aria-label="Library profile view">
+                        <button role="tab" aria-selected="@(_profileView == "decades")" class="home-profile-tab @(_profileView == "decades" ? "active" : "")" @onclick='() => SetProfileView("decades")'>Decades</button>
+                        <button role="tab" aria-selected="@(_profileView == "runtime")" class="home-profile-tab @(_profileView == "runtime" ? "active" : "")" @onclick='() => SetProfileView("runtime")'>Runtime</button>
+                        <button role="tab" aria-selected="@(_profileView == "types")" class="home-profile-tab @(_profileView == "types" ? "active" : "")" @onclick='() => SetProfileView("types")'>Title type</button>
+                    </div>
+                    <button type="button" class="home-see-more" @onclick='() => OpenExpandedStats(StatsSection.Profile)'>
+                        See more <i class="bi bi-arrows-angle-expand" aria-hidden="true"></i>
+                    </button>
+                </div>
+            </div>
+
+            @if (ProfilePoints.Any())
+            {
+                <div class="home-apex mt-3">
+                    <ApexChart @key="@($"profile-{_profileView}-{_statsVersion}")" TItem="ChartPoint" Options="ProfileOptions" Height="@("230")">
+                        <ApexPointSeries TItem="ChartPoint" Items="ProfilePoints" Name="Watched" SeriesType="SeriesType.Bar"
+                                         XValue="p => p.Label" YValue="p => p.Value" PointColor="p => p.Color ?? Visuals.PrimaryAccent" />
+                    </ApexChart>
+                </div>
+            }
+            else
+            {
+                <div class="home-empty">No data is available for this view.</div>
+            }
+        </div>
+
+        @if (_expandedSection.HasValue)
+        {
+            <div class="home-stats-modal-backdrop"
+                 role="presentation"
+                 @onclick="CloseExpandedStats"
+                 @onkeydown="HandleModalKeyDown">
+                <section class="home-stats-modal"
+                         role="dialog"
+                         aria-modal="true"
+                         aria-labelledby="expanded-stats-title"
+                         tabindex="-1"
+                         @onclick:stopPropagation="true"
+                         @onkeydown="HandleModalKeyDown">
+                    <header class="home-stats-modal-header">
+                        <div>
+                            <h2 id="expanded-stats-title" class="home-card-title fs-5">@GetExpandedTitle(_expandedSection.Value)</h2>
+                            <div class="home-card-subtitle">@GetExpandedSubtitle(_expandedSection.Value)</div>
+                        </div>
+                        <button type="button" class="home-modal-close" aria-label="Close expanded statistics" autofocus @onclick="CloseExpandedStats">
+                            <i class="bi bi-x-lg" aria-hidden="true"></i>
+                        </button>
+                    </header>
+
+                    <div class="home-stats-modal-body">
+                        @switch (_expandedSection.Value)
+                        {
+                            case StatsSection.Activity:
+                                <div class="home-modal-kpis">
+                                    <div class="home-modal-kpi">
+                                        <strong>@YearlyTotal</strong><span>Watched in @SelectedYear</span>
+                                        @if (PreviousYearSamePeriod.HasValue)
+                                        {
+                                            var diff = YearlyTotal - PreviousYearSamePeriod.Value;
+                                            <em class="@(diff >= 0 ? "up" : "down")" title="Compared with the same period of @(SelectedYear - 1)">
+                                                @(diff >= 0 ? "▲" : "▼") @Math.Abs(diff) vs @(SelectedYear - 1)
+                                            </em>
+                                        }
+                                    </div>
+                                    <div class="home-modal-kpi"><strong>@SelectedYearHours.ToString("0")</strong><span>Hours watched</span><em>@MonthlyAverage.ToString("0.0") titles / month</em></div>
+                                    <div class="home-modal-kpi"><strong style="color:@(SelectedYearAvgRating.HasValue ? Visuals.GetRatingColor(SelectedYearAvgRating.Value) : "inherit");">@(SelectedYearAvgRating?.ToString("0.0") ?? "—")</strong><span>Avg rating in @SelectedYear</span><em>All-time @(RatedCount > 0 ? AvgRating.ToString("0.0") : "—")</em></div>
+                                    <div class="home-modal-kpi"><strong>@BusiestMonth</strong><span>Busiest month</span><em>@ActiveMonthCount active months</em></div>
+                                </div>
+
+                                <div class="home-modal-chart">
+                                    <h3 class="home-modal-section-title">@SelectedYear by month <small>bars: @SelectedYear · line: @(SelectedYear - 1)</small></h3>
+                                    <ApexChart TItem="ChartPoint" Options="MonthCompareOptions" Height="@("260")">
+                                        <ApexPointSeries TItem="ChartPoint" Items="MonthPoints" Name="@SelectedYear.ToString()" SeriesType="SeriesType.Bar"
+                                                         XValue="p => p.Label" YValue="p => p.Value" Color="#10b981" />
+                                        <ApexPointSeries TItem="ChartPoint" Items="PrevYearMonthPoints" Name="@((SelectedYear - 1).ToString())" SeriesType="SeriesType.Line"
+                                                         XValue="p => p.Label" YValue="p => p.Value" Color="#94a3b8" />
+                                    </ApexChart>
+                                </div>
+
+                                <div class="home-modal-grid">
+                                    <div class="home-modal-chart clickable">
+                                        <h3 class="home-modal-section-title">Titles per year <small>select a year</small></h3>
+                                        <ApexChart TItem="ChartPoint" Options="ColumnOptions" Height="@("230")" OnDataPointSelection="OnYearSelected">
+                                            <ApexPointSeries TItem="ChartPoint" Items="YearTotalPoints" Name="Watched" SeriesType="SeriesType.Bar"
+                                                             XValue="p => p.Label" YValue="p => p.Value" PointColor="p => p.Color ?? Visuals.PrimaryAccent" />
+                                        </ApexChart>
+                                    </div>
+                                    <div class="home-modal-chart">
+                                        <h3 class="home-modal-section-title">Day of the week <small>all years</small></h3>
+                                        <ApexChart TItem="ChartPoint" Options="ColumnOptions" Height="@("230")">
+                                            <ApexPointSeries TItem="ChartPoint" Items="WeekdayPoints" Name="Watched" SeriesType="SeriesType.Bar"
+                                                             XValue="p => p.Label" YValue="p => p.Value" PointColor="p => p.Color ?? Visuals.PrimaryAccent" />
+                                        </ApexChart>
+                                    </div>
+                                </div>
+
+                                @if (HeatmapRows.Count > 1)
+                                {
+                                    <div class="home-modal-chart">
+                                        <h3 class="home-modal-section-title">Every month at a glance</h3>
+                                        <ApexChart TItem="ChartPoint" Options="HeatmapOptions" Height="@((60 + HeatmapRows.Count * 34).ToString())">
+                                            @foreach (var row in HeatmapRows)
+                                            {
+                                                <ApexPointSeries TItem="ChartPoint" Items="row.Months" Name="@row.Year.ToString()" SeriesType="SeriesType.Heatmap"
+                                                                 XValue="p => p.Label" YValue="p => p.Value" />
+                                            }
+                                        </ApexChart>
+                                    </div>
+                                }
+
+                                <h3 class="home-modal-section-title">Year comparison</h3>
+                                <StatTable TItem="YearDetail" Rows="YearDetails" Columns="YearColumns" DefaultSortColumn="0" />
+                                break;
+
+                            case StatsSection.Ratings:
+                                <div class="home-modal-kpis">
+                                    <div class="home-modal-kpi"><strong style="color:@Visuals.GetRatingColor(AvgRating);">@(RatedCount > 0 ? AvgRating.ToString("0.0") : "—")</strong><span>Average</span><em>Median @(RatedCount > 0 ? MedianRating.ToString("0.0") : "—")</em></div>
+                                    <div class="home-modal-kpi"><strong>@RatingStdDev.ToString("0.0")</strong><span>Spread (std dev)</span><em>@LowestRating – @HighestRating range</em></div>
+                                    <div class="home-modal-kpi"><strong>@FormatPercent(ExcellentPercent)</strong><span>Rated 80+</span><em>@RatingCoveragePercent% of watched rated</em></div>
+                                    <div class="home-modal-kpi">
+                                        <strong style="color:@(TmdbDelta >= 0 ? "#059669" : "#dc2626");">@(TmdbDelta.HasValue ? FormatDelta(TmdbDelta.Value) : "—")</strong>
+                                        <span>vs TMDB</span>
+                                        <em>@(TmdbDelta >= 0 ? "You rate higher" : TmdbDelta < 0 ? "You rate lower" : "No TMDB scores") · @RatingVsTmdbItems.Count titles</em>
+                                    </div>
+                                </div>
+
+                                @if (RatedCount > 0)
+                                {
+                                    <div class="home-modal-chart clickable">
+                                        <h3 class="home-modal-section-title">Distribution in 5-point steps <small>select a bar to open it in the library</small></h3>
+                                        <ApexChart TItem="ChartPoint" Options="RatingBucketOptions" Height="@("240")" OnDataPointSelection="OnRatingBucketSelected">
+                                            <ApexPointSeries TItem="ChartPoint" Items="FineRatingPoints" Name="Titles" SeriesType="SeriesType.Bar"
+                                                             XValue="p => p.Label" YValue="p => p.Value" PointColor="p => p.Color ?? Visuals.PrimaryAccent" />
+                                        </ApexChart>
+                                    </div>
+
+                                    <div class="home-modal-grid">
+                                        <div class="home-modal-chart">
+                                            <h3 class="home-modal-section-title">Your rating vs TMDB <small>each dot is a title</small></h3>
+                                            @if (RatingVsTmdbItems.Any())
+                                            {
+                                                <ApexChart TItem="WatchlistItem" Options="ScatterOptions" Height="@("280")" XAxisType="XAxisType.Numeric">
+                                                    <ChildContent>
+                                                        <ApexPointSeries TItem="WatchlistItem" Items="RatingVsTmdbItems" Name="Titles" SeriesType="SeriesType.Scatter"
+                                                                         XValue="i => (decimal)Math.Round(i.VoteAverage!.Value * 10, 1)" YValue="i => i.Rating20" />
+                                                    </ChildContent>
+                                                    <ApexPointTooltip>
+                                                        @{ var hovered = context.DataPoint.Items.FirstOrDefault(); }
+                                                        @if (hovered != null)
+                                                        {
+                                                            <div class="home-apex-tooltip">
+                                                                <strong>@hovered.Title</strong>
+                                                                <span>You @hovered.Rating20 · TMDB @((hovered.VoteAverage!.Value * 10).ToString("0"))</span>
+                                                            </div>
+                                                        }
+                                                    </ApexPointTooltip>
+                                                </ApexChart>
+                                            }
+                                            else
+                                            {
+                                                <div class="home-empty">No titles have both your rating and a TMDB score.</div>
+                                            }
+                                        </div>
+                                        <div class="home-modal-chart">
+                                            <h3 class="home-modal-section-title">By release decade <small>titles · avg rating</small></h3>
+                                            <ApexChart TItem="ComboPoint" Options="ComboOptions" Height="@("280")">
+                                                <ApexPointSeries TItem="ComboPoint" Items="RatingByDecade" Name="Titles" SeriesType="SeriesType.Bar"
+                                                                 XValue="p => p.Label" YValue="p => p.Count" />
+                                                <ApexPointSeries TItem="ComboPoint" Items="RatingByDecade" Name="Avg rating" SeriesType="SeriesType.Line"
+                                                                 XValue="p => p.Label" YValue="p => p.Average" />
+                                            </ApexChart>
+                                        </div>
+                                    </div>
+
+                                    @if (RatingByWatchYear.Count > 1)
+                                    {
+                                        <div class="home-modal-chart">
+                                            <h3 class="home-modal-section-title">Are you getting harsher? <small>avg rating by year watched</small></h3>
+                                            <ApexChart TItem="ComboPoint" Options="ComboOptions" Height="@("250")">
+                                                <ApexPointSeries TItem="ComboPoint" Items="RatingByWatchYear" Name="Titles" SeriesType="SeriesType.Bar"
+                                                                 XValue="p => p.Label" YValue="p => p.Count" />
+                                                <ApexPointSeries TItem="ComboPoint" Items="RatingByWatchYear" Name="Avg rating" SeriesType="SeriesType.Line"
+                                                                 XValue="p => p.Label" YValue="p => p.Average" />
+                                            </ApexChart>
+                                        </div>
+                                    }
+
+                                    <div class="home-modal-grid">
+                                        <div>
+                                            <h3 class="home-modal-section-title">Your top 10</h3>
+                                            <ol class="home-rank-list">
+                                                @foreach (var item in TopRatedItems)
+                                                {
+                                                    <li>
+                                                        <strong style="color:@Visuals.GetRatingColor(item.Rating20 ?? 0);">@item.Rating20</strong>
+                                                        <button type="button" class="home-table-link" @onclick="() => Watchlist.ShowDetailsAsync(item)">@item.Title</button>
+                                                        <small>@GetYearOnly(item.Year)</small>
+                                                    </li>
+                                                }
+                                            </ol>
+                                        </div>
+                                        <div>
+                                            <h3 class="home-modal-section-title">Biggest disagreements with TMDB</h3>
+                                            @if (Disagreements.Any())
+                                            {
+                                                <ol class="home-rank-list">
+                                                    @foreach (var d in Disagreements)
+                                                    {
+                                                        <li>
+                                                            <strong style="color:@(d.Diff >= 0 ? "#059669" : "#dc2626");">@FormatDelta(d.Diff)</strong>
+                                                            <button type="button" class="home-table-link" @onclick="() => Watchlist.ShowDetailsAsync(d.Item)">@d.Item.Title</button>
+                                                            <small>you @d.Mine · TMDB @d.Tmdb.ToString("0")</small>
+                                                        </li>
+                                                    }
+                                                </ol>
+                                            }
+                                            else
+                                            {
+                                                <div class="home-empty">No TMDB scores to compare with.</div>
+                                            }
+                                        </div>
+                                    </div>
+                                }
+                                else
+                                {
+                                    <div class="home-empty">Rate watched titles to see rating statistics.</div>
+                                }
+                                break;
+
+                            case StatsSection.Reactions:
+                                <div class="home-modal-kpis">
+                                    <div class="home-modal-kpi"><strong style="color:#16a34a;">@LikedCount</strong><span>Liked</span><em>@FormatPercent(LikePercentage) of library</em></div>
+                                    <div class="home-modal-kpi"><strong style="color:#dc2626;">@DislikedCount</strong><span>Disliked</span><em>@FormatPercent(DislikePercentage) of library</em></div>
+                                    <div class="home-modal-kpi"><strong>@ReactionCoveragePercent%</strong><span>Reaction coverage</span><em>@UnmarkedCount without a reaction</em></div>
+                                    <div class="home-modal-kpi">
+                                        <strong>@(AvgRatingLiked?.ToString("0") ?? "—") / @(AvgRatingDisliked?.ToString("0") ?? "—")</strong>
+                                        <span>Avg rating liked / disliked</span>
+                                        <em>Where your thumbs line up with scores</em>
+                                    </div>
+                                </div>
+
+                                <div class="home-modal-grid">
+                                    <div class="home-modal-chart">
+                                        <h3 class="home-modal-section-title">Overall</h3>
+                                        <ApexChart TItem="ChartPoint" Options="DonutOptions" Height="@("260")">
+                                            <ApexPointSeries TItem="ChartPoint" Items="ReactionPoints" Name="Titles" SeriesType="SeriesType.Donut"
+                                                             XValue="p => p.Label" YValue="p => p.Value" />
+                                        </ApexChart>
+                                    </div>
+                                    <div class="home-modal-chart">
+                                        <h3 class="home-modal-section-title">Like rate by your rating <small>share liked among reacted</small></h3>
+                                        <ApexChart TItem="ChartPoint" Options="PercentColumnOptions" Height="@("260")">
+                                            <ApexPointSeries TItem="ChartPoint" Items="LikeRateByRating" Name="Liked" SeriesType="SeriesType.Bar"
+                                                             XValue="p => p.Label" YValue="p => p.Value" PointColor="p => p.Color ?? Visuals.PrimaryAccent" />
+                                        </ApexChart>
+                                    </div>
+                                </div>
+
+                                @if (LikeRateByGenre.Any())
+                                {
+                                    <div class="home-modal-chart">
+                                        <h3 class="home-modal-section-title">Most liked genres <small>genres with at least 3 reactions</small></h3>
+                                        <ApexChart TItem="ChartPoint" Options="HorizontalPercentOptions" Height="@((50 + LikeRateByGenre.Count * 28).ToString())">
+                                            <ApexPointSeries TItem="ChartPoint" Items="LikeRateByGenre" Name="Liked" SeriesType="SeriesType.Bar"
+                                                             XValue="p => p.Label" YValue="p => p.Value" PointColor="p => p.Color ?? Visuals.PrimaryAccent" />
+                                        </ApexChart>
+                                    </div>
+                                }
+
+                                <h3 class="home-modal-section-title">Reactions by library status</h3>
+                                <div class="home-modal-table">
+                                    <div class="home-modal-table-row header" style="grid-template-columns:minmax(110px,1.4fr) repeat(4,minmax(62px,.7fr));"><span>Status</span><span>Total</span><span>Liked</span><span>Disliked</span><span>None</span></div>
+                                    @foreach (var status in ReactionByStatus)
+                                    {
+                                        <div class="home-modal-table-row" style="grid-template-columns:minmax(110px,1.4fr) repeat(4,minmax(62px,.7fr));">
+                                            <span class="home-modal-table-name">@status.Name</span>
+                                            <span class="home-modal-table-value">@status.Total</span>
+                                            <span class="home-modal-table-value">@status.Liked</span>
+                                            <span class="home-modal-table-value">@status.Disliked</span>
+                                            <span class="home-modal-table-value">@status.Unmarked</span>
+                                        </div>
+                                    }
+                                </div>
+                                break;
+
+                            case StatsSection.Genres:
+                                {
+                                    var bestGenre = AllGenreInsights.Where(g => g.RatedCount >= 3).OrderByDescending(g => g.AverageRating).FirstOrDefault();
+                                    var likedGenre = AllGenreInsights.Where(g => g.ReactionCount >= 3).OrderByDescending(g => g.LikePercent).FirstOrDefault();
+                                    <div class="home-modal-kpis">
+                                        <div class="home-modal-kpi"><strong>@AllGenreInsights.Count</strong><span>Genres watched</span><em>@WatchedCount watched titles</em></div>
+                                        <div class="home-modal-kpi"><strong class="text-truncate">@(AllGenreInsights.FirstOrDefault()?.Name ?? "—")</strong><span>Most watched</span><em>@(AllGenreInsights.FirstOrDefault()?.Count ?? 0) titles</em></div>
+                                        <div class="home-modal-kpi"><strong class="text-truncate">@(bestGenre?.Name ?? "—")</strong><span>Highest rated</span><em>@(bestGenre?.AverageRating?.ToString("0.0") ?? "—") avg · 3+ rated</em></div>
+                                        <div class="home-modal-kpi"><strong class="text-truncate">@(likedGenre?.Name ?? "—")</strong><span>Most liked</span><em>@(likedGenre != null ? $"{likedGenre.LikePercent:0}% liked" : "—") · 3+ reactions</em></div>
+                                    </div>
+                                }
+
+                                @if (GenreTreemapPoints.Any())
+                                {
+                                    <div class="home-modal-chart clickable">
+                                        <h3 class="home-modal-section-title">Share of your watching <small>select a genre to open it in Watched</small></h3>
+                                        <ApexChart TItem="ChartPoint" Options="TreemapOptions" Height="@("300")" OnDataPointSelection="OnGenreSelected">
+                                            <ApexPointSeries TItem="ChartPoint" Items="GenreTreemapPoints" Name="Watched" SeriesType="SeriesType.Treemap"
+                                                             XValue="p => p.Label" YValue="p => p.Value" />
+                                        </ApexChart>
+                                    </div>
+                                }
+
+                                <div class="home-modal-grid">
+                                    @if (GenreRatingPoints.Any())
+                                    {
+                                        <div class="home-modal-chart">
+                                            <h3 class="home-modal-section-title">Average rating by genre <small>3+ rated</small></h3>
+                                            <ApexChart TItem="ChartPoint" Options="HorizontalRatingOptions" Height="@((50 + GenreRatingPoints.Count * 26).ToString())">
+                                                <ApexPointSeries TItem="ChartPoint" Items="GenreRatingPoints" Name="Avg rating" SeriesType="SeriesType.Bar"
+                                                                 XValue="p => p.Label" YValue="p => p.Value" PointColor="p => p.Color ?? Visuals.PrimaryAccent" />
+                                            </ApexChart>
+                                        </div>
+                                    }
+                                    @if (GenreTrend.Any() && AvailableYears.Count > 1)
+                                    {
+                                        <div class="home-modal-chart">
+                                            <h3 class="home-modal-section-title">Top genres over the years</h3>
+                                            <ApexChart TItem="SeriesPoint" Options="StackedOptions" Height="@("320")">
+                                                @foreach (var genreName in GenreTrendNames)
+                                                {
+                                                    <ApexPointSeries TItem="SeriesPoint" Items="GenreTrend.Where(p => p.Series == genreName)" Name="@genreName" SeriesType="SeriesType.Bar"
+                                                                     XValue="p => p.Label" YValue="p => p.Value" />
+                                                }
+                                            </ApexChart>
+                                        </div>
+                                    }
+                                </div>
+
+                                <h3 class="home-modal-section-title">All genres</h3>
+                                <StatTable TItem="TasteInsight" Rows="AllGenreInsights" Columns="GenreColumns" SearchText="g => g.Name" SearchPlaceholder="Filter genres…" />
+                                break;
+
+                            case StatsSection.Directors:
+                                {
+                                    var bestDirector = AllDirectorInsights.Where(d => d.RatedCount >= 2).OrderByDescending(d => d.AverageRating).FirstOrDefault();
+                                    <div class="home-modal-kpis">
+                                        <div class="home-modal-kpi"><strong>@AllDirectorInsights.Count</strong><span>Directors</span><em>@RepeatDirectorCount with 2+ titles</em></div>
+                                        <div class="home-modal-kpi"><strong class="text-truncate">@(AllDirectorInsights.FirstOrDefault()?.Name ?? "—")</strong><span>Most watched</span><em>@(AllDirectorInsights.FirstOrDefault()?.Count ?? 0) titles</em></div>
+                                        <div class="home-modal-kpi"><strong class="text-truncate">@(bestDirector?.Name ?? "—")</strong><span>Highest rated</span><em>@(bestDirector?.AverageRating?.ToString("0.0") ?? "—") avg · 2+ rated</em></div>
+                                        <div class="home-modal-kpi"><strong>@(WatchedCount > 0 ? FormatPercent(Percentage(AllDirectorInsights.Where(d => d.Count >= 2).Sum(d => d.Count), WatchedCount)) : "—")</strong><span>From repeat directors</span><em>Share of watched titles</em></div>
+                                    </div>
+                                }
+
+                                <div class="home-modal-grid">
+                                    <div class="home-modal-chart">
+                                        <h3 class="home-modal-section-title">Most watched <small>colour = your avg rating</small></h3>
+                                        <ApexChart TItem="ChartPoint" Options="HorizontalOptions" Height="@((50 + DirectorTopPoints.Count * 26).ToString())">
+                                            <ApexPointSeries TItem="ChartPoint" Items="DirectorTopPoints" Name="Titles" SeriesType="SeriesType.Bar"
+                                                             XValue="p => p.Label" YValue="p => p.Value" PointColor="p => p.Color ?? Visuals.PrimaryAccent" />
+                                        </ApexChart>
+                                    </div>
+                                    <div class="home-modal-chart">
+                                        <h3 class="home-modal-section-title">Highest rated <small>2+ rated titles</small></h3>
+                                        @if (DirectorBestPoints.Any())
+                                        {
+                                            <ApexChart TItem="ChartPoint" Options="HorizontalRatingOptions" Height="@((50 + DirectorBestPoints.Count * 26).ToString())">
+                                                <ApexPointSeries TItem="ChartPoint" Items="DirectorBestPoints" Name="Avg rating" SeriesType="SeriesType.Bar"
+                                                                 XValue="p => p.Label" YValue="p => p.Value" PointColor="p => p.Color ?? Visuals.PrimaryAccent" />
+                                            </ApexChart>
+                                        }
+                                        else
+                                        {
+                                            <div class="home-empty">Rate at least two titles by the same director.</div>
+                                        }
+                                    </div>
+                                </div>
+
+                                <h3 class="home-modal-section-title">All directors</h3>
+                                <StatTable TItem="TasteInsight" Rows="AllDirectorInsights" Columns="DirectorColumns" SearchText="d => d.Name" SearchPlaceholder="Filter directors…" />
+                                break;
+
+                            case StatsSection.Profile:
+                                <div class="home-modal-kpis">
+                                    <div class="home-modal-kpi"><strong>@TotalHours.ToString("N0")</strong><span>Hours watched</span><em>≈ @((TotalHours / 24).ToString("0")) days</em></div>
+                                    <div class="home-modal-kpi"><strong>@AverageRuntime.ToString("0")<small> min</small></strong><span>Average runtime</span><em>@RuntimeDistribution.Sum(r => r.Value) titles with runtime</em></div>
+                                    <div class="home-modal-kpi"><strong>@(MedianReleaseYear?.ToString() ?? "—")</strong><span>Median release year</span><em>@DecadeDistribution.Count decades</em></div>
+                                    <div class="home-modal-kpi"><strong>@(OldestTitle?.ParsedYear.ToString() ?? "—")</strong><span>Oldest title</span><em class="text-truncate d-block">@(OldestTitle?.Title ?? "—")</em></div>
+                                </div>
+
+                                <div class="home-modal-chart">
+                                    <h3 class="home-modal-section-title">Release decades <small>titles · avg rating</small></h3>
+                                    <ApexChart TItem="ComboPoint" Options="ComboOptions" Height="@("270")">
+                                        <ApexPointSeries TItem="ComboPoint" Items="DecadeCombo" Name="Titles" SeriesType="SeriesType.Bar"
+                                                         XValue="p => p.Label" YValue="p => p.Count" />
+                                        <ApexPointSeries TItem="ComboPoint" Items="DecadeCombo" Name="Avg rating" SeriesType="SeriesType.Line"
+                                                         XValue="p => p.Label" YValue="p => p.Average" />
+                                    </ApexChart>
+                                </div>
+
+                                <div class="home-modal-grid">
+                                    <div class="home-modal-chart">
+                                        <h3 class="home-modal-section-title">Runtime (minutes) <small>titles · avg rating</small></h3>
+                                        <ApexChart TItem="ComboPoint" Options="ComboOptions" Height="@("270")">
+                                            <ApexPointSeries TItem="ComboPoint" Items="RuntimeCombo" Name="Titles" SeriesType="SeriesType.Bar"
+                                                             XValue="p => p.Label" YValue="p => p.Count" />
+                                            <ApexPointSeries TItem="ComboPoint" Items="RuntimeCombo" Name="Avg rating" SeriesType="SeriesType.Line"
+                                                             XValue="p => p.Label" YValue="p => p.Average" />
+                                        </ApexChart>
+                                    </div>
+                                    <div class="home-modal-chart">
+                                        <h3 class="home-modal-section-title">Title types</h3>
+                                        <ApexChart TItem="ChartPoint" Options="TypeDonutOptions" Height="@("270")">
+                                            <ApexPointSeries TItem="ChartPoint" Items="TypePoints" Name="Watched" SeriesType="SeriesType.Donut"
+                                                             XValue="p => p.Label" YValue="p => p.Value" />
+                                        </ApexChart>
+                                    </div>
+                                </div>
+
+                                <h3 class="home-modal-section-title">Decades</h3>
+                                <StatTable TItem="TasteInsight" Rows="DecadeInsights" Columns="DecadeColumns" DefaultSortColumn="0" />
+                                break;
+                        }
+                    </div>
+                </section>
+            </div>
+        }
+    }
+</div>
+
+@code {
+    private int TotalCount => Watchlist.Items.Count;
+    private int WatchlistCount => Watchlist.Items.Count(i => i.Status == WatchlistStatus.Pending);
+    private int WatchingCount => Watchlist.Items.Count(i => i.Status == WatchlistStatus.Watching);
+    private int WatchedCount => Watchlist.Items.Count(i => i.Status == WatchlistStatus.Watched);
+    private int RatedCount { get; set; }
+    private int LikedCount => Watchlist.Items.Count(i => i.IsLiked == true);
+    private int DislikedCount => Watchlist.Items.Count(i => i.IsLiked == false);
+    private int UnmarkedCount => Math.Max(0, TotalCount - LikedCount - DislikedCount);
+    private int RatingCoveragePercent => WatchedCount > 0 ? (int)Math.Round(RatedCount * 100d / WatchedCount) : 0;
+    private double LikePercentage => Percentage(LikedCount, TotalCount);
+    private double DislikePercentage => Percentage(DislikedCount, TotalCount);
+    private double UnmarkedPercentage => Percentage(UnmarkedCount, TotalCount);
+    private int ReactionCoveragePercent => TotalCount > 0 ? (int)Math.Round((LikedCount + DislikedCount) * 100d / TotalCount) : 0;
+    private int ActiveMonthCount => MoviesPerMonth.Count(month => month.Value > 0);
+
+    private int SelectedYear = DateTime.Now.Year;
+    private int YearlyTotal;
+    private List<int> AvailableYears = new();
+    private List<KeyValuePair<string, int>> MoviesPerMonth = new();
+    private double MonthlyAverage => YearlyTotal / (double)Math.Max(1, SelectedYear == DateTime.Now.Year ? DateTime.Now.Month : 12);
+    private string BusiestMonth
+    {
+        get
+        {
+            var busiest = MoviesPerMonth.OrderByDescending(x => x.Value).FirstOrDefault();
+            return busiest.Value > 0 ? busiest.Key : "—";
+        }
+    }
+
+    private double AvgRating;
+    private double MedianRating;
+    private int HighestRating;
+    private int LowestRating;
+    private List<RatingBucket> RatingDistribution = new();
+    private List<RatingBand> RatingBands = new();
+    private List<TasteInsight> GenreInsights = new();
+    private List<TasteInsight> DirectorInsights = new();
+    private List<TasteInsight> AllGenreInsights = new();
+    private List<TasteInsight> AllDirectorInsights = new();
+    private List<YearActivityInsight> ActivityByYear = new();
+    private List<KeyValuePair<string, int>> DecadeDistribution = new();
+    private List<KeyValuePair<string, int>> RuntimeDistribution = new();
+    private List<KeyValuePair<string, int>> TitleTypeDistribution = new();
+    private string _profileView = "decades";
+    private StatsSection? _expandedSection;
+    private IReadOnlyList<KeyValuePair<string, int>> CurrentProfileDistribution => _profileView switch
+    {
+        "runtime" => RuntimeDistribution,
+        "types" => TitleTypeDistribution,
+        _ => DecadeDistribution
+    };
+
+    private List<WatchlistItem> RecentRatings = new();
+    private List<WatchlistItem> RecentWatchlist = new();
+    private const int RecentRatingsCount = 10;
+    private const int RecentWatchlistCount = 10;
+
+    protected override void OnInitialized()
+    {
+        InitCharts();
+        Watchlist.OnStateChanged += HandleStateChanged;
+        CalculateStats();
+    }
+
+    private void HandleStateChanged()
+    {
+        CalculateStats();
+        if (_expandedSection.HasValue) CalculateDetails();
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private void OnYearChanged(ChangeEventArgs e)
+    {
+        if (int.TryParse(e.Value?.ToString(), out var year))
+        {
+            OpenYear(year);
+        }
+    }
+
+    private void OpenExpandedStats(StatsSection section)
+    {
+        CalculateDetails();
+        _expandedSection = section;
+    }
+    private void CloseExpandedStats() => _expandedSection = null;
+
+    private void HandleModalKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape") CloseExpandedStats();
+    }
+
+    private static string GetExpandedTitle(StatsSection section) => section switch
+    {
+        StatsSection.Activity => "Viewing activity",
+        StatsSection.Ratings => "Rating statistics",
+        StatsSection.Reactions => "Reaction statistics",
+        StatsSection.Genres => "Genre statistics",
+        StatsSection.Directors => "Director statistics",
+        StatsSection.Profile => "Full library profile",
+        _ => "Statistics"
+    };
+
+    private static string GetExpandedSubtitle(StatsSection section) => section switch
+    {
+        StatsSection.Activity => "Monthly activity and year-by-year comparison.",
+        StatsSection.Ratings => "Your full score distribution, range, and rating coverage.",
+        StatsSection.Reactions => "Likes and dislikes across each part of your library.",
+        StatsSection.Genres => "Every watched genre with volume, rating sample, and like rate.",
+        StatsSection.Directors => "Every watched director with volume, rating sample, and like rate.",
+        StatsSection.Profile => "Release decades, runtime groups, and title types together.",
+        _ => "Expanded library statistics."
+    };
+
+    private void CalculateStats()
+    {
+        var watched = Watchlist.Items.Where(i => i.Status == WatchlistStatus.Watched).ToList();
+
+        AvailableYears = watched
+            .Where(item => item.DateAdded != default)
+            .Select(item => item.DateAdded.Year)
+            .Append(DateTime.Now.Year)
+            .Distinct()
+            .OrderByDescending(year => year)
+            .ToList();
+
+        if (!AvailableYears.Contains(SelectedYear))
+            SelectedYear = AvailableYears.FirstOrDefault(DateTime.Now.Year);
+
+        CalculateActivity(watched);
+
+        ActivityByYear = AvailableYears
+            .Select(year =>
+            {
+                var yearItems = watched.Where(item => item.DateAdded.Year == year).ToList();
+                var monthlyCounts = Enumerable.Range(1, 12)
+                    .Select(month => yearItems.Count(item => item.DateAdded.Month == month))
+                    .ToList();
+                var busiestIndex = monthlyCounts.Count > 0 ? monthlyCounts.IndexOf(monthlyCounts.Max()) : -1;
+                var busiest = busiestIndex >= 0 && monthlyCounts[busiestIndex] > 0
+                    ? new DateTime(year, busiestIndex + 1, 1).ToString("MMM")
+                    : "—";
+                var elapsedMonths = year == DateTime.Now.Year ? DateTime.Now.Month : 12;
+                return new YearActivityInsight(year, yearItems.Count, monthlyCounts.Count(count => count > 0),
+                    yearItems.Count / (double)Math.Max(1, elapsedMonths), busiest);
+            })
+            .ToList();
+
+        var ratedMovies = watched.Where(item => item.Rating20.HasValue).ToList();
+        RatedCount = ratedMovies.Count;
+        AvgRating = ratedMovies.Count > 0 ? ratedMovies.Average(item => item.Rating20!.Value) : 0;
+        HighestRating = ratedMovies.Count > 0 ? ratedMovies.Max(item => item.Rating20!.Value) : 0;
+        LowestRating = ratedMovies.Count > 0 ? ratedMovies.Min(item => item.Rating20!.Value) : 0;
+
+        var sortedRatings = ratedMovies.Select(item => item.Rating20!.Value).OrderBy(rating => rating).ToList();
+        MedianRating = sortedRatings.Count switch
+        {
+            0 => 0,
+            var count when count % 2 == 1 => sortedRatings[count / 2],
+            var count => (sortedRatings[count / 2 - 1] + sortedRatings[count / 2]) / 2d
+        };
+
+        RatingDistribution = Enumerable.Range(1, 10)
+            .Select(index =>
+            {
+                var lower = (index - 1) * 10 + 1;
+                var upper = index * 10;
+                return new RatingBucket($"{lower}–{upper}", index.ToString(), lower, upper,
+                    ratedMovies.Count(item => item.Rating20 >= lower && item.Rating20 <= upper));
+            })
+            .ToList();
+
+        RatingBands = new List<RatingBand>
+        {
+            new("Excellent", "80–100", ratedMovies.Count(item => item.Rating20 is >= 80 and <= 100)),
+            new("Good", "60–79", ratedMovies.Count(item => item.Rating20 is >= 60 and < 80)),
+            new("Mixed", "40–59", ratedMovies.Count(item => item.Rating20 is >= 40 and < 60)),
+            new("Low", "1–39", ratedMovies.Count(item => item.Rating20 is >= 1 and < 40))
+        };
+
+        AllGenreInsights = watched
+            .Where(item => !string.IsNullOrWhiteSpace(item.Genres))
+            .SelectMany(item => item.Genres.Split(',', StringSplitOptions.RemoveEmptyEntries)
+                .Select(genre => new NamedMovie(genre.Trim(), item)))
+            .Where(entry => !string.IsNullOrWhiteSpace(entry.Name))
+            .GroupBy(entry => entry.Name, StringComparer.OrdinalIgnoreCase)
+            .OrderByDescending(group => group.Count())
+            .ThenBy(group => group.Key)
+            .Select(group => CreateTasteInsight(group.Key, group.Select(entry => entry.Movie)))
+            .ToList();
+        GenreInsights = AllGenreInsights.Take(6).ToList();
+
+        AllDirectorInsights = watched
+            .Where(item => !string.IsNullOrWhiteSpace(item.Director))
+            .SelectMany(item => item.Director!.Split(',', StringSplitOptions.RemoveEmptyEntries)
+                .Select(director => new NamedMovie(director.Trim(), item)))
+            .Where(entry => !string.IsNullOrWhiteSpace(entry.Name))
+            .GroupBy(entry => entry.Name, StringComparer.OrdinalIgnoreCase)
+            .OrderByDescending(group => group.Count())
+            .ThenBy(group => group.Key)
+            .Select(group => CreateTasteInsight(group.Key, group.Select(entry => entry.Movie)))
+            .ToList();
+        DirectorInsights = AllDirectorInsights.Take(6).ToList();
+
+        DecadeDistribution = watched
+            .Where(item => item.ParsedYear > 0)
+            .GroupBy(item => item.ParsedYear / 10 * 10)
+            .OrderBy(group => group.Key)
+            .Select(group => new KeyValuePair<string, int>($"{group.Key}s", group.Count()))
+            .ToList();
+
+        var runtimes = watched.Where(item => item.Runtime > 0).ToList();
+        RuntimeDistribution = new List<KeyValuePair<string, int>>
+        {
+            new("Under 90 min", runtimes.Count(item => item.Runtime < 90)),
+            new("90–120 min", runtimes.Count(item => item.Runtime is >= 90 and <= 120)),
+            new("121–150 min", runtimes.Count(item => item.Runtime is > 120 and <= 150)),
+            new("151–180 min", runtimes.Count(item => item.Runtime is > 150 and <= 180)),
+            new("Over 180 min", runtimes.Count(item => item.Runtime > 180))
+        }.Where(entry => entry.Value > 0).ToList();
+
+        TitleTypeDistribution = watched
+            .Where(item => !string.IsNullOrWhiteSpace(item.TitleType))
+            .GroupBy(item => item.TitleType.Trim(), StringComparer.OrdinalIgnoreCase)
+            .OrderByDescending(group => group.Count())
+            .ThenBy(group => group.Key)
+            .Select(group => new KeyValuePair<string, int>(group.Key, group.Count()))
+            .ToList();
+
+        RecentRatings = ratedMovies
+            .OrderByDescending(item => item.DateAdded)
+            .Take(RecentRatingsCount)
+            .ToList();
+
+        RecentWatchlist = Watchlist.Items
+            .Where(item => item.Status == WatchlistStatus.Pending)
+            .OrderByDescending(item => item.DateAdded)
+            .Take(RecentWatchlistCount)
+            .ToList();
+
+        CalculateChartData(watched);
+    }
+
+    private void CalculateActivity(List<WatchlistItem> watched)
+    {
+        var yearData = watched.Where(item => item.DateAdded.Year == SelectedYear).ToList();
+        YearlyTotal = yearData.Count;
+        MoviesPerMonth = Enumerable.Range(1, 12)
+            .Select(month => new KeyValuePair<string, int>(
+                new DateTime(SelectedYear, month, 1).ToString("MMM"),
+                yearData.Count(item => item.DateAdded.Month == month)))
+            .ToList();
+    }
+
+    private static TasteInsight CreateTasteInsight(string name, IEnumerable<WatchlistItem> source)
+    {
+        var items = source.DistinctBy(item => item.ImdbId).ToList();
+        var ratings = items.Where(item => item.Rating20.HasValue).Select(item => item.Rating20!.Value).ToList();
+        var reactions = items.Where(item => item.IsLiked.HasValue).ToList();
+        var likePercent = reactions.Count > 0 ? reactions.Count(item => item.IsLiked == true) * 100d / reactions.Count : 0;
+        var withTmdb = items.Where(item => item.Rating20.HasValue && item.VoteAverage is > 0).ToList();
+        var best = items.Where(item => item.Rating20.HasValue).OrderByDescending(item => item.Rating20).FirstOrDefault();
+
+        return new TasteInsight(
+            name,
+            items.Count,
+            ratings.Count,
+            ratings.Count > 0 ? ratings.Average() : null,
+            reactions.Count,
+            likePercent,
+            withTmdb.Count > 0 ? withTmdb.Average(item => item.Rating20!.Value - item.VoteAverage!.Value * 10) : null,
+            items.Sum(item => item.Runtime ?? 0) / 60d,
+            best?.Title);
+    }
+
+    private IReadOnlyList<ReactionStatusInsight> ReactionByStatus => new[]
+    {
+        CreateReactionStatusInsight("Watchlist", Watchlist.Items.Where(item => item.Status == WatchlistStatus.Pending)),
+        CreateReactionStatusInsight("Watching", Watchlist.Items.Where(item => item.Status == WatchlistStatus.Watching)),
+        CreateReactionStatusInsight("Watched", Watchlist.Items.Where(item => item.Status == WatchlistStatus.Watched))
+    };
+
+    private static ReactionStatusInsight CreateReactionStatusInsight(string name, IEnumerable<WatchlistItem> source)
+    {
+        var items = source.ToList();
+        return new ReactionStatusInsight(
+            name,
+            items.Count,
+            items.Count(item => item.IsLiked == true),
+            items.Count(item => item.IsLiked == false),
+            items.Count(item => !item.IsLiked.HasValue));
+    }
+
+    private void OpenGenre(string genre)
+    {
+        PrepareWatchedDrilldown();
+        Watchlist.SelectedGenre = genre;
+        NavManager.NavigateTo("library/watched");
+    }
+
+    private void OpenRatingRange(int lower, int upper)
+    {
+        PrepareWatchedDrilldown();
+        Watchlist.FilterMinRating20 = lower;
+        Watchlist.FilterMaxRating20 = upper;
+        NavManager.NavigateTo("library/watched");
+    }
+
+    private void PrepareWatchedDrilldown()
+    {
+        Watchlist.ActiveTab = "watched";
+        Watchlist.SearchQuery = "";
+        Watchlist.SelectedType = "All";
+        Watchlist.SelectedGenre = "All";
+        Watchlist.StartYear = "";
+        Watchlist.EndYear = "";
+        Watchlist.FilterMinRating20 = 0;
+        Watchlist.FilterMaxRating20 = 100;
+        Watchlist.FilterMinVote = 0;
+        Watchlist.FilterMaxVote = 10;
+        Watchlist.AdvancedFilter = new AdvancedFilterState { IsActive = true };
+    }
+
+    private static string GetPersonNameUrl(string name)
+        => $"person/name/{Uri.EscapeDataString(name)}";
+
+    private static double Percentage(int value, int total)
+        => total > 0 ? value * 100d / total : 0;
+
+    private static string CssPercent(double value)
+        => $"{Math.Clamp(value, 0, 100).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)}%";
+
+    private static string FormatPercent(double value)
+        => $"{value.ToString("0", System.Globalization.CultureInfo.InvariantCulture)}%";
+
+    private static string GetYearOnly(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return "";
+        var trimmed = value.Trim();
+        if (trimmed.Length >= 4 && int.TryParse(trimmed[..4], out var year) && year is >= 1800 and <= 2200)
+            return trimmed[..4];
+
+        return "";
+    }
+
+    public void Dispose()
+    {
+        Watchlist.OnStateChanged -= HandleStateChanged;
+    }
+
+    private sealed record RatingBucket(string Label, string ShortLabel, int Lower, int Upper, int Count);
+    private sealed record RatingBand(string Name, string Range, int Count);
+    private sealed record NamedMovie(string Name, WatchlistItem Movie);
+    private sealed record TasteInsight(string Name, int Count, int RatedCount, double? AverageRating, int ReactionCount, double LikePercent,
+        double? TmdbDelta, double Hours, string? BestTitle);
+    private sealed record YearActivityInsight(int Year, int Count, int ActiveMonths, double MonthlyAverage, string BusiestMonth);
+    private sealed record ReactionStatusInsight(string Name, int Total, int Liked, int Disliked, int Unmarked);
+
+    private enum StatsSection
+    {
+        Activity,
+        Ratings,
+        Reactions,
+        Genres,
+        Directors,
+        Profile
+    }
+}

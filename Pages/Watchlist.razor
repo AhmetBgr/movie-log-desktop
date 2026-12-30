@@ -1,0 +1,9 @@
+@page "/watchlist"
+@inject NavigationManager NavManager
+
+@code {
+    protected override void OnInitialized()
+    {
+        NavManager.NavigateTo("library/watchlist", true);
+    }
+}

@@ -1,0 +1,389 @@
+@using Microsoft.AspNetCore.Components.Web
+
+@if (IsOpen)
+{
+    <div class="imglb-overlay @OverlayClass" @onclick="Close">
+        <div class="imglb-stage @(IsZoomed ? "zoomed" : "") @(Tools != null ? "has-tools" : "")" @onclick:stopPropagation="true" @onkeydown="HandleKeyDown" tabindex="0" @ref="stageEl">
+            <div class="imglb-viewport" @onclick="Close">
+                @* The frame is sized from the image's aspect ratio (set by whichever image loads first), so the
+                   w300 thumbnail and the full image fill exactly the same box; the full one fades in over the thumbnail.
+                   Keyed per image so the ratio and loaded flags never carry over to the next photo. *@
+                <div class="imglb-frame @(IsZoomed ? "zoomed" : "")"
+                     @key="CurrentPath"
+                     style="transform: scale(@Zoom.ToString(System.Globalization.CultureInfo.InvariantCulture));"
+                     @onclick:stopPropagation="true"
+                     @onclick="ToggleZoom">
+                    @if (GetThumbUrl(CurrentPath) is { } thumbUrl)
+                    {
+                        <img class="imglb-img imglb-thumb" src="@thumbUrl" alt="" aria-hidden="true" onload="@FrameSizeScript" />
+                    }
+                    <img class="imglb-img imglb-full"
+                         src="@GetFullUrl(CurrentPath)"
+                         alt="Image"
+                         onload="@(FrameSizeScript + "this.dataset.loaded='1';")" />
+                </div>
+            </div>
+
+            @* Warm the browser cache with the neighbouring photos so Prev/Next show up immediately. *@
+            <div class="imglb-preload" aria-hidden="true">
+                @foreach (var i in new[] { Index - 1, Index + 1 })
+                {
+                    if (i >= 0 && i < Paths.Count)
+                    {
+                        if (GetThumbUrl(Paths[i]) is { } preThumb)
+                        {
+                            <img src="@preThumb" alt="" />
+                        }
+                        <img src="@GetFullUrl(Paths[i])" alt="" />
+                    }
+                }
+            </div>
+
+            <div class="imglb-bottom" @onclick="Close">
+                <div class="imglb-controls" @onclick:stopPropagation="true">
+                    @if (HasMultiple)
+                    {
+                        <button type="button" class="imglb-btn" title="Previous" @onclick="Prev" disabled="@IsAtStart">
+                            <i class="bi bi-chevron-left"></i>
+                        </button>
+                    }
+
+                    <button type="button" class="imglb-btn" title="Close" @onclick="Close">
+                        <i class="bi bi-x-lg"></i>
+                    </button>
+
+                    @if (HasMultiple)
+                    {
+                        <button type="button" class="imglb-btn" title="Next" @onclick="Next" disabled="@IsAtEnd">
+                            <i class="bi bi-chevron-right"></i>
+                        </button>
+                    }
+                </div>
+            </div>
+
+            @if (Tools != null)
+            {
+                @* Keys typed here (rating input etc.) must not reach the stage's navigation/zoom shortcuts. *@
+                <div class="imglb-tools" @onclick:stopPropagation="true" @onkeydown:stopPropagation="true">
+                    @Tools
+                </div>
+            }
+        </div>
+    </div>
+}
+
+@code
+{
+    private ElementReference stageEl;
+
+    [Parameter] public bool IsOpen { get; set; }
+    [Parameter] public EventCallback<bool> IsOpenChanged { get; set; }
+
+    [Parameter] public IReadOnlyList<string> Paths { get; set; } = Array.Empty<string>();
+    [Parameter] public int Index { get; set; }
+    [Parameter] public EventCallback<int> IndexChanged { get; set; }
+
+    [Parameter] public string BaseUrl { get; set; } = "https://image.tmdb.org/t/p/original";
+
+    /// <summary>Small size shown instantly while the full image downloads; empty disables the placeholder.</summary>
+    [Parameter] public string ThumbBaseUrl { get; set; } = "https://image.tmdb.org/t/p/w300";
+
+    // Plain DOM onload handler: gives the frame the image's aspect ratio and reveals it.
+    private const string FrameSizeScript =
+        "var f=this.parentElement;if(!f.dataset.ready){f.style.setProperty('--ar',this.naturalWidth/this.naturalHeight);f.dataset.ready='1';}";
+
+    /// <summary>Optional controls shown in a vertical rail on the right edge of the stage.</summary>
+    [Parameter] public RenderFragment? Tools { get; set; }
+
+    /// <summary>Extra CSS classes for the overlay: "imglb-with-panel" leaves room for the side panel, "imglb-tools-slim" narrows the Tools gutter.</summary>
+    [Parameter] public string? OverlayClass { get; set; }
+
+    private bool _hasFocusedStage;
+    private int _focusedIndex;
+
+    private static readonly double[] ZoomSteps = new[] { 1.0, 1.5, 2.0, 3.0, 4.0 };
+    private double Zoom { get; set; } = 1.0;
+
+    private bool HasMultiple => (Paths?.Count ?? 0) > 1;
+    private bool IsAtStart => Index <= 0;
+    private bool IsAtEnd => Index >= (Paths.Count - 1);
+    private bool IsZoomed => Zoom > 1.0;
+
+    private string CurrentPath => (Paths.Count == 0 || Index < 0 || Index >= Paths.Count) ? "" : Paths[Index];
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!IsOpen)
+        {
+            Zoom = 1.0;
+        }
+
+        if (Paths == null)
+        {
+            Paths = Array.Empty<string>();
+        }
+
+        if (Index < 0) Index = 0;
+        if (Paths.Count > 0 && Index >= Paths.Count) Index = Paths.Count - 1;
+
+        await base.OnParametersSetAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!IsOpen)
+        {
+            _hasFocusedStage = false;
+            return;
+        }
+
+        // Focus the stage (keyboard shortcuts) on open and after navigating, but not on every
+        // re-render: that would pull focus out of the Tools controls while they are being used.
+        if (_hasFocusedStage && _focusedIndex == Index) return;
+        _hasFocusedStage = true;
+        _focusedIndex = Index;
+
+        try
+        {
+            await stageEl.FocusAsync();
+        }
+        catch
+        {
+            // no-op
+        }
+    }
+
+    private string GetFullUrl(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return "";
+        if (path.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || path.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+            return path;
+        if (path.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
+            return path;
+
+        var baseUrl = BaseUrl?.TrimEnd('/') ?? "";
+        var p = path.TrimStart('/');
+        return string.IsNullOrEmpty(baseUrl) ? $"/{p}" : $"{baseUrl}/{p}";
+    }
+
+    // Only TMDB-relative paths have smaller sizes; absolute and data: URLs get no placeholder.
+    private string? GetThumbUrl(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path) || string.IsNullOrWhiteSpace(ThumbBaseUrl)) return null;
+        if (path.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+            path.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ||
+            path.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
+            return null;
+
+        return $"{ThumbBaseUrl.TrimEnd('/')}/{path.TrimStart('/')}";
+    }
+
+    private async Task Close()
+    {
+        Zoom = 1.0;
+        await IsOpenChanged.InvokeAsync(false);
+    }
+
+    private async Task SetIndex(int newIndex)
+    {
+        if (Paths.Count == 0) return;
+        if (newIndex < 0) newIndex = 0;
+        if (newIndex >= Paths.Count) newIndex = Paths.Count - 1;
+        Zoom = 1.0;
+        await IndexChanged.InvokeAsync(newIndex);
+    }
+
+    private Task Prev() => SetIndex(Index - 1);
+    private Task Next() => SetIndex(Index + 1);
+
+    private void ZoomTo(double z)
+    {
+        var min = ZoomSteps[0];
+        var max = ZoomSteps[^1];
+        if (z < min) z = min;
+        if (z > max) z = max;
+        Zoom = z;
+    }
+
+    private void ToggleZoom()
+    {
+        if (Zoom <= 1.0) ZoomTo(2.0);
+        else ZoomTo(1.0);
+    }
+
+    private async Task HandleKeyDown(KeyboardEventArgs e)
+    {
+        if (!IsOpen) return;
+
+        switch (e.Key)
+        {
+            case "Escape":
+                await Close();
+                break;
+            case "ArrowLeft":
+                if (!IsAtStart) await Prev();
+                break;
+            case "ArrowRight":
+                if (!IsAtEnd) await Next();
+                break;
+            case "+":
+            case "=":
+                ZoomTo(ZoomSteps.FirstOrDefault(s => s > Zoom) is var n && n > 0 ? n : ZoomSteps[^1]);
+                break;
+            case "-":
+                ZoomTo(ZoomSteps.Reverse().FirstOrDefault(s => s < Zoom) is var p && p > 0 ? p : ZoomSteps[0]);
+                break;
+        }
+    }
+}
+
+<style>
+    .imglb-overlay {
+        position: fixed;
+        inset: 0;
+        z-index: 3000;
+        background: rgba(10, 12, 18, 0.85);
+        backdrop-filter: blur(6px);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 0;
+        transition: right 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    /* Side panel is open next to the lightbox: stop short of it (panel is full-width on phones, so the lightbox collapses behind it). */
+    .imglb-overlay.imglb-with-panel {
+        right: var(--panel-width, 450px);
+        overflow: hidden;
+    }
+
+    .imglb-stage {
+        position: relative;
+        width: 100%;
+        height: 100%;
+        outline: none;
+        display: flex;
+        flex-direction: column;
+    }
+
+    .imglb-viewport {
+        flex: 1 1 auto;
+        min-height: 0;
+        overflow: auto;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 18px;
+        container-type: size;
+    }
+
+    /* Largest box with the image's aspect ratio (--ar) that fits the viewport: thumbnail and full image share it. */
+    .imglb-frame {
+        position: relative;
+        flex: 0 0 auto;
+        width: min(100cqw, calc(100cqh * var(--ar, 1.7778)));
+        aspect-ratio: var(--ar, 1.7778);
+        box-shadow: 0 18px 60px rgba(0,0,0,0.55);
+        transform-origin: center center;
+        transition: transform 0.12s ease-out;
+        cursor: zoom-in;
+        visibility: hidden; /* until the first image tells us its ratio */
+    }
+
+    .imglb-frame[data-ready] { visibility: visible; }
+    .imglb-frame.zoomed { cursor: zoom-out; }
+
+    .imglb-img {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        display: block;
+        user-select: none;
+        -webkit-user-drag: none;
+    }
+
+    .imglb-full {
+        opacity: 0;
+        transition: opacity 0.2s ease-out;
+    }
+
+    .imglb-full[data-loaded] { opacity: 1; }
+
+    .imglb-preload {
+        position: absolute;
+        width: 0;
+        height: 0;
+        overflow: hidden;
+        visibility: hidden;
+    }
+
+    .imglb-preload img { width: 1px; height: 1px; }
+
+    .imglb-btn {
+        border: 0;
+        background: rgba(255,255,255,0.12);
+        color: #fff;
+        width: 40px;
+        height: 40px;
+        border-radius: 12px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        box-shadow: 0 8px 22px rgba(0,0,0,0.35);
+        backdrop-filter: blur(6px);
+    }
+
+    .imglb-btn:hover { background: rgba(255,255,255,0.18); }
+    .imglb-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    .imglb-bottom {
+        flex: 0 0 auto;
+        padding: 12px 16px 16px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 10px;
+    }
+
+    .imglb-stage.zoomed .imglb-bottom {
+        display: none;
+    }
+
+    .imglb-stage.zoomed .imglb-viewport {
+        padding: 0;
+    }
+
+    .imglb-tools {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        right: 12px;
+        z-index: 2;
+        display: flex;
+        align-items: center;
+        pointer-events: none;
+    }
+
+    .imglb-tools > * { pointer-events: auto; }
+
+    /* Keep the image clear of the tools rail */
+    .imglb-stage.has-tools:not(.zoomed) .imglb-viewport { padding-right: 116px; }
+    /* OverlayClass "imglb-tools-slim": the rail only holds icon buttons */
+    .imglb-tools-slim .imglb-stage.has-tools:not(.zoomed) .imglb-viewport { padding-right: 66px; }
+
+    .imglb-stage.zoomed .imglb-tools { display: none; }
+
+    .imglb-btn.active { background: #6366f1; }
+
+    .imglb-controls {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        padding: 8px 10px;
+        border-radius: 14px;
+        background: rgba(0,0,0,0.35);
+        backdrop-filter: blur(6px);
+        box-shadow: 0 10px 30px rgba(0,0,0,0.4);
+    }
+</style>

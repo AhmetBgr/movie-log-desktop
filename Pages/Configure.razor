@@ -1,0 +1,1067 @@
+@page "/configure"
+@using System.Text.RegularExpressions
+@using MyPrivateWatchlist.Models
+@inject HttpClient Http
+@inject MyPrivateWatchlist.Services.WatchlistService WatchlistSvc
+@inject MyPrivateWatchlist.Services.GistSyncService GistSync
+@inject MyPrivateWatchlist.Services.AutoSyncService AutoSync
+@inject MyPrivateWatchlist.Services.SupabaseSyncService SupabaseSync
+@inject MyPrivateWatchlist.Services.SupabaseAutoSyncService SupabaseAutoSync
+@using MyPrivateWatchlist.Services
+@inject NavigationManager NavManager
+@inject IJSRuntime JS
+@inject LocalStorageService LocalStore
+@implements IDisposable
+
+<PageTitle>Configure & Data</PageTitle>
+
+<div class="container py-4 px-2 px-md-4 max-w-lg mx-auto">
+    <h3 class="mb-4 fw-bold">Configuration</h3>
+
+    <!-- Tools & Management -->
+    <div class="card mb-4 shadow-sm border">
+        <div class="card-header bg-transparent fw-bold border-bottom py-3">
+            <i class="bi bi-tools me-2 text-secondary"></i>Tools & Management
+        </div>
+        <div class="list-group list-group-flush">
+            <!-- Search Discovery -->
+            <div class="list-group-item py-3">
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                    <div>
+                        <h6 class="mb-1"><i class="bi bi-clock-history me-2 text-secondary"></i>Search History</h6>
+                        <small class="text-secondary d-block">Remember the last 10 searches locally for quicker access.</small>
+                    </div>
+                    <div class="d-flex align-items-center gap-3">
+                        <div class="form-check form-switch mb-0">
+                            <input class="form-check-input" type="checkbox" id="enableSearchHistory" 
+                                    checked="@WatchlistSvc.EnableSearchHistory" 
+                                    @onchange="(e) => WatchlistSvc.EnableSearchHistory = (bool)e.Value!"
+                                    style="transform: scale(1.1); cursor: pointer;" />
+                        </div>
+                        @if (WatchlistSvc.SearchHistory.Any())
+                        {
+                            <button class="btn btn-sm btn-outline-secondary" @onclick="WatchlistSvc.ClearSearchHistory">Clear</button>
+                        }
+                    </div>
+                </div>
+            </div>
+
+            <!-- Health Audit -->
+            <div class="list-group-item py-3">
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                    <div>
+                        <h6 class="mb-1"><i class="bi bi-clipboard2-pulse me-2 text-secondary"></i>Health Audit</h6>
+                        <small class="text-secondary d-block">Identify items with missing metadata (genres, overviews, etc).</small>
+                    </div>
+                    <button class="btn btn-sm btn-outline-primary px-3" @onclick='() => NavManager.NavigateTo("audit")'>Open</button>
+                </div>
+            </div>
+
+            <!-- External Links -->
+            <div class="list-group-item py-3">
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                    <div>
+                        <h6 class="mb-1"><i class="bi bi-box-arrow-up-right me-2 text-secondary"></i>External Links</h6>
+                        <small class="text-secondary d-block">Manage outbound link templates (IMDb, Letterboxd, Google).</small>
+                    </div>
+                    <button class="btn btn-sm btn-outline-primary px-3" @onclick='() => NavManager.NavigateTo("open-on")'>Open</button>
+                </div>
+            </div>
+
+            <!-- Data Hub -->
+            <div class="list-group-item py-3">
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                    <div>
+                        <h6 class="mb-1"><i class="bi bi-hdd-stack me-2 text-secondary"></i>Data Hub</h6>
+                        <small class="text-secondary d-block">Import CSVs, export collections, and manage local storage.</small>
+                    </div>
+                    <button class="btn btn-sm btn-outline-primary px-3" @onclick='() => NavManager.NavigateTo("data-hub")'>Open</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- API Connections -->
+    <div class="card mb-4 shadow-sm border">
+        <div class="card-header bg-transparent fw-bold border-bottom py-3">
+            <i class="bi bi-key me-2 text-secondary"></i>API Connections
+        </div>
+        <div class="card-body">
+            <div class="row g-3">
+                <div class="col-12">
+                    <label class="form-label small text-secondary fw-semibold mb-1">TMDB API Key</label>
+                    <input type="password" class="form-control form-control-sm"
+                           @bind="tmdbApiKeyInput"
+                           @bind:event="oninput"
+                           placeholder="Enter your TMDB API key..." />
+                    <div class="form-text x-small mt-1 text-muted d-flex justify-content-between align-items-center">
+                        <span>Get a free key from <a href="https://www.themoviedb.org/settings/api" target="_blank" class="text-decoration-none">themoviedb.org</a></span>
+                        <button class="btn btn-sm btn-outline-secondary py-0 px-2" @onclick="SaveTmdbKeyAsync">Save</button>
+                    </div>
+                    @if (!string.IsNullOrWhiteSpace(tmdbKeyMessage))
+                    {
+                        <div class="form-text text-success mt-1">@tmdbKeyMessage</div>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Sync -->
+    <div class="card mb-4 shadow-sm border">
+        <div class="card-header bg-transparent fw-bold border-bottom py-3">
+            <i class="bi bi-cloud-arrow-up me-2 text-secondary"></i>Library Sync (GitHub Gist)
+        </div>
+        <div class="card-body">
+            <p class="small text-secondary mb-3">Sync your library across devices using a GitHub Secret Gist. Requires a <code>watchlist.json</code> file with <code>[]</code> and a PAT with gist scope.</p>
+            
+            <div class="row g-3 mb-3">
+                <div class="col-md-6">
+                    <label class="form-label small text-secondary fw-semibold mb-1">Gist ID</label>
+                    <input class="form-control form-control-sm" placeholder="e.g. 1a2b3c4d5e6f..." @bind="gistId" />
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label small text-secondary fw-semibold mb-1">GitHub PAT (Gist scope)</label>
+                    <input type="password" class="form-control form-control-sm" placeholder="ghp_..." @bind="gistPat" />
+                </div>
+            </div>
+
+            <div class="d-flex flex-wrap gap-2 mb-3">
+                <button class="btn btn-sm btn-outline-dark px-3 mt-1" @onclick="SaveGistSettingsAsync" disabled="@syncBusy">
+                    <i class="bi bi-save me-1"></i>Save
+                </button>
+                <button class="btn btn-sm btn-outline-secondary px-3 mt-1" @onclick="CheckSyncStatusAsync" disabled="@syncBusy">
+                    <i class="bi bi-arrow-repeat me-1"></i>Check
+                </button>
+                <button class="btn btn-sm btn-success px-3 mt-1" @onclick="SyncNowAsync" disabled="@(syncBusy || !syncActionNeeded)">
+                    <i class="bi bi-stars me-1"></i>Smart Sync
+                </button>
+                <button class="btn btn-sm btn-outline-info px-3 mt-1" @onclick="PullNowAsync" disabled="@syncBusy">
+                    <i class="bi bi-cloud-download me-1"></i>Pull
+                </button>
+                <button class="btn btn-sm btn-outline-warning px-3 mt-1" @onclick="PushNowAsync" disabled="@syncBusy">
+                    <i class="bi bi-cloud-upload me-1"></i>Push
+                </button>
+            </div>
+
+            @if (!string.IsNullOrWhiteSpace(gistStatusMessage))
+            {
+                <div class="alert @(gistStatusIsError ? "alert-danger" : "alert-success") py-2 px-3 mb-3 small border-0">
+                    @gistStatusMessage
+                </div>
+            }
+
+            <div class="bg-light p-3 rounded border small text-secondary">
+                <div class="mb-1 text-dark fw-bold">Manual Sync Status</div>
+                <div class="mb-1"><strong>Status:</strong> @syncStateLabel</div>
+                <div class="mb-1"><strong>Last sync:</strong> @(autoSyncLastAt ?? "Never") &bull; <strong>Dir:</strong> @autoSyncDirection</div>
+                @if (!string.IsNullOrWhiteSpace(syncRemoteSummary))
+                {
+                    <div class="mt-1"><i class="bi bi-info-circle me-1"></i>@syncRemoteSummary</div>
+                }
+                @if (syncHasConflict)
+                {
+                    <div class="text-warning mt-1"><i class="bi bi-exclamation-triangle me-1"></i>Conflict detected. Smart Sync uses newest changes.</div>
+                }
+                @if (!string.IsNullOrWhiteSpace(autoSyncLastError))
+                {
+                    <div class="text-danger mt-1">Error: @autoSyncLastError</div>
+                }
+            </div>
+
+            <div class="mt-4 pt-3 border-top small text-secondary">
+                <div class="fw-bold text-dark mb-2">Setup Instructions</div>
+                <ol class="ps-3 mb-3 text-muted">
+                    <li class="mb-1">Create a <a href="https://gist.github.com" target="_blank" class="text-decoration-none">Secret Gist</a> with a file named <code>watchlist.json</code> containing exactly <code>[]</code>.</li>
+                    <li class="mb-1">Copy the <strong>Gist ID</strong> from the URL (the 32-character string at the end of the address).</li>
+                    <li class="mb-1">Generate a <a href="https://github.com/settings/tokens" target="_blank" class="text-decoration-none">Personal Access Token (PAT)</a> with <strong>gist</strong> access.</li>
+                    <li>Paste the Gist ID and PAT above, save settings, and use <strong>Smart Sync</strong>.</li>
+                </ol>
+                
+                <div class="bg-light p-3 rounded border border-secondary border-opacity-25 mt-3">
+                    <div class="fw-bold text-dark mb-2">PAT Quick Setup</div>
+                    <ol class="ps-3 mb-0 text-muted">
+                        <li class="mb-1">Go to GitHub <strong>Settings</strong> &rarr; <strong>Developer settings</strong> &rarr; <strong>Personal access tokens</strong>.</li>
+                        <li class="mb-1">Choose <strong>Tokens (classic)</strong> and click <strong>Generate new token</strong>.</li>
+                        <li class="mb-1">Set an expiration date and check the <strong>gist</strong> scope permission.</li>
+                        <li>Click Generate and copy the token immediately (it will only be shown once).</li>
+                    </ol>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Supabase Sync -->
+    <div class="card mb-4 shadow-sm border">
+        <div class="card-header bg-transparent fw-bold border-bottom py-3">
+            <i class="bi bi-database me-2 text-secondary"></i>Library Sync (Supabase)
+        </div>
+        <div class="card-body">
+            <p class="small text-secondary mb-3">Sync your full library (including overviews, posters and collections) with your own Supabase project. Each movie is stored as its own row, so changes made on different devices merge per movie.</p>
+
+            <div class="row g-3 mb-3">
+                <div class="col-md-6">
+                    <label class="form-label small text-secondary fw-semibold mb-1">Project URL</label>
+                    <input class="form-control form-control-sm" placeholder="https://xxxx.supabase.co" @bind="sbUrl" />
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label small text-secondary fw-semibold mb-1">Anon / Publishable Key</label>
+                    <input type="password" class="form-control form-control-sm" placeholder="sb_publishable_... or eyJ..." @bind="sbAnonKey" />
+                </div>
+                @if (!SupabaseSync.IsSignedIn)
+                {
+                    <div class="col-md-6">
+                        <label class="form-label small text-secondary fw-semibold mb-1">Email</label>
+                        <input type="email" class="form-control form-control-sm" placeholder="you@example.com" @bind="sbEmail" />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small text-secondary fw-semibold mb-1">Password</label>
+                        <input type="password" class="form-control form-control-sm" placeholder="Not stored" @bind="sbPassword" />
+                    </div>
+                }
+            </div>
+
+            <div class="form-check form-switch mb-3">
+                <input class="form-check-input" type="checkbox" id="sbAutoSync" checked="@sbAutoSync" @onchange="ToggleSupabaseAutoSyncAsync" />
+                <label class="form-check-label small" for="sbAutoSync">
+                    Sync automatically <span class="text-secondary">(uploads your edits within seconds and picks up changes from other devices)</span>
+                </label>
+            </div>
+
+            <div class="d-flex flex-wrap gap-2 mb-3">
+                <button class="btn btn-sm btn-outline-dark px-3 mt-1" @onclick="SaveSupabaseSettingsAsync" disabled="@sbBusy">
+                    <i class="bi bi-save me-1"></i>Save
+                </button>
+                @if (SupabaseSync.IsSignedIn)
+                {
+                    <button class="btn btn-sm btn-outline-secondary px-3 mt-1" @onclick="SupabaseSignOutAsync" disabled="@sbBusy">
+                        <i class="bi bi-box-arrow-right me-1"></i>Sign out
+                    </button>
+                    <button class="btn btn-sm btn-outline-secondary px-3 mt-1" @onclick="SupabaseCheckAsync" disabled="@sbBusy">
+                        <i class="bi bi-arrow-repeat me-1"></i>Check
+                    </button>
+                    <button class="btn btn-sm btn-success px-3 mt-1" @onclick="() => SupabaseSyncAsync(SupabaseSyncMode.Smart)" disabled="@sbBusy">
+                        <i class="bi bi-stars me-1"></i>Smart Sync
+                    </button>
+                    <button class="btn btn-sm btn-outline-info px-3 mt-1" @onclick="() => SupabaseSyncAsync(SupabaseSyncMode.ForcePull)" disabled="@sbBusy">
+                        <i class="bi bi-cloud-download me-1"></i>Pull
+                    </button>
+                    <button class="btn btn-sm btn-outline-warning px-3 mt-1" @onclick="() => SupabaseSyncAsync(SupabaseSyncMode.ForcePush)" disabled="@sbBusy">
+                        <i class="bi bi-cloud-upload me-1"></i>Push
+                    </button>
+                }
+                else
+                {
+                    <button class="btn btn-sm btn-primary px-3 mt-1" @onclick="SupabaseSignInAsync" disabled="@sbBusy">
+                        <i class="bi bi-box-arrow-in-right me-1"></i>Sign in
+                    </button>
+                }
+            </div>
+
+            @if (!string.IsNullOrWhiteSpace(sbStatusMessage))
+            {
+                <div class="alert @(sbStatusIsError ? "alert-danger" : "alert-success") py-2 px-3 mb-3 small border-0">
+                    @sbStatusMessage
+                </div>
+            }
+
+            <div class="bg-light p-3 rounded border small text-secondary">
+                <div class="mb-1 text-dark fw-bold">Supabase Sync Status</div>
+                <div class="mb-1"><strong>Account:</strong> @(SupabaseSync.SignedInEmail ?? "Not signed in")</div>
+                <div class="mb-1"><strong>Last sync:</strong> @(SupabaseSync.LastSyncAt?.ToLocalTime().ToString("MMM dd, yyyy HH:mm:ss") ?? "Never")</div>
+                @if (!string.IsNullOrWhiteSpace(SupabaseSync.LastSyncSummary))
+                {
+                    <div class="mb-1"><strong>Last result:</strong> @SupabaseSync.LastSyncSummary</div>
+                }
+                @if (SupabaseSync.Pending is { } pending)
+                {
+                    <div class="mt-1">
+                        <i class="bi bi-info-circle me-1"></i>
+                        @if (pending.HasChanges)
+                        {
+                            <span>Pending: @(pending.PushUpserts + pending.PushDeletes) to upload, @(pending.PullUpserts + pending.PullDeletes) to download.</span>
+                        }
+                        else
+                        {
+                            <span>Local and Supabase data are in sync.</span>
+                        }
+                    </div>
+                    @if (pending.Conflicts > 0)
+                    {
+                        <div class="text-warning mt-1"><i class="bi bi-exclamation-triangle me-1"></i>@pending.Conflicts items changed on both sides. Smart Sync keeps this device's version (or Supabase's on a device's first sync).</div>
+                    }
+                }
+                @if (!string.IsNullOrWhiteSpace(SupabaseSync.LastError))
+                {
+                    <div class="text-danger mt-1">Error: @SupabaseSync.LastError</div>
+                }
+            </div>
+
+            <div class="mt-4 pt-3 border-top small text-secondary">
+                <div class="fw-bold text-dark mb-2">Setup Instructions</div>
+                <ol class="ps-3 mb-0 text-muted">
+                    <li class="mb-1">Create a free project at <a href="https://supabase.com/dashboard" target="_blank" class="text-decoration-none">supabase.com</a>.</li>
+                    <li class="mb-1">Open <strong>SQL Editor</strong>, paste the contents of <code>supabase/schema.sql</code> from this repository and run it.</li>
+                    <li class="mb-1">In <strong>Authentication &rarr; Users</strong>, click <strong>Add user &rarr; Create new user</strong> (tick <em>Auto Confirm</em>). Optionally disable new sign-ups under <strong>Authentication &rarr; Sign In / Providers</strong>.</li>
+                    <li class="mb-1">Copy the <strong>Project URL</strong> and the <strong>anon / publishable key</strong> from <strong>Project Settings &rarr; API Keys</strong>.</li>
+                    <li>Paste them above, click <strong>Save</strong> and sign in with that user. With <strong>Sync automatically</strong> on, that's it &mdash; do the same on your other devices.</li>
+                </ol>
+            </div>
+        </div>
+    </div>
+
+    <!-- Danger Zone -->
+    <div class="card border-danger mb-5 shadow-sm">
+        <div class="card-header bg-danger bg-opacity-10 text-danger fw-bold border-danger border-opacity-25 py-3">
+            <i class="bi bi-exclamation-triangle-fill me-2"></i>Danger Zone
+        </div>
+        <div class="card-body bg-danger bg-opacity-10 d-flex justify-content-between align-items-center flex-wrap gap-3">
+            <div>
+                <strong class="text-danger d-block mb-1">Clear Library Data</strong>
+                <p class="small text-danger opacity-75 mb-0">Permanently delete watchlist and history on this device.</p>
+            </div>
+            <button class="btn btn-danger px-4" @onclick="ClearLibrary">Delete All</button>
+        </div>
+    </div>
+</div>
+
+<style>
+    .x-small { font-size: 0.75rem; }
+    .max-w-lg { max-width: 800px; }
+</style>
+
+@code {
+    private string statusMessage = "";
+    private string tmdbApiKeyInput = "";
+    private string tmdbKeyMessage = "";
+    private string gistId = "";
+    private string gistPat = "";
+    private string gistStatusMessage = "";
+    private bool gistStatusIsError = false;
+    private bool syncBusy = false;
+    private string? autoSyncLastAt = null;
+    private string autoSyncDirection = "Never";
+    private string? autoSyncLastError = null;
+    private string syncStateLabel = "Sync status unknown";
+    private string? syncRemoteSummary = null;
+    private bool syncActionNeeded = false;
+    private bool syncHasConflict = false;
+    private string sbUrl = "";
+    private string sbAnonKey = "";
+    private string sbEmail = "";
+    private string sbPassword = "";
+    private bool sbAutoSync = true;
+    private string sbStatusMessage = "";
+    private bool sbStatusIsError = false;
+    private bool sbBusy = false;
+    private bool importAsWatched = false;
+    private string selectedImportSource = "Auto";
+    private int importProgress = 0;
+    private int importTotal = 0;
+    private string backupStatusMessage = "";
+    private bool backupStatusIsError = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        tmdbApiKeyInput = WatchlistSvc.TmdbApiKey;
+        var saved = await GistSync.GetSettingsAsync();
+        gistId = saved.GistId;
+        gistPat = saved.PersonalAccessToken;
+        await AutoSync.EnsureStartedAsync();
+        AutoSync.OnStatusChanged += HandleAutoSyncStatusChanged;
+        RefreshAutoSyncStatus();
+
+        var sbSettings = await SupabaseSync.GetSettingsAsync();
+        sbUrl = sbSettings.ProjectUrl;
+        sbAnonKey = sbSettings.AnonKey;
+        sbEmail = sbSettings.Email;
+        sbAutoSync = sbSettings.AutoSync;
+        SupabaseSync.OnStatusChanged += HandleSupabaseStatusChanged;
+        await SupabaseSync.InitializeAsync();
+
+        await Task.WhenAll(AutoSync.RefreshStatusAsync(), SupabaseSync.RefreshStatusAsync());
+    }
+
+    private Task SaveSupabaseInputsAsync()
+        => SupabaseSync.SaveSettingsAsync(new SupabaseSettings { ProjectUrl = sbUrl, AnonKey = sbAnonKey, Email = sbEmail, AutoSync = sbAutoSync });
+
+    private async Task ToggleSupabaseAutoSyncAsync(ChangeEventArgs e)
+    {
+        sbAutoSync = e.Value is true;
+        var settings = await SupabaseSync.GetSettingsAsync();
+        settings.AutoSync = sbAutoSync;
+        await SupabaseSync.SaveSettingsAsync(settings);
+        if (sbAutoSync) _ = SupabaseAutoSync.SyncNowAsync();
+    }
+
+    private async Task RunSupabaseActionAsync(Func<Task<string>> action, string errorPrefix)
+    {
+        try
+        {
+            sbBusy = true;
+            sbStatusMessage = "";
+            sbStatusIsError = false;
+            sbStatusMessage = await action();
+        }
+        catch (Exception ex)
+        {
+            sbStatusIsError = true;
+            sbStatusMessage = $"{errorPrefix}: {ex.Message}";
+        }
+        finally
+        {
+            sbBusy = false;
+        }
+    }
+
+    private Task SaveSupabaseSettingsAsync() => RunSupabaseActionAsync(async () =>
+    {
+        await SaveSupabaseInputsAsync();
+        return "Supabase settings saved locally.";
+    }, "Error saving settings");
+
+    private Task SupabaseSignInAsync() => RunSupabaseActionAsync(async () =>
+    {
+        await SaveSupabaseInputsAsync();
+        await SupabaseSync.SignInAsync(sbEmail.Trim(), sbPassword);
+        sbPassword = "";
+        if (sbAutoSync)
+        {
+            await SupabaseAutoSync.SyncNowAsync();
+            return "Signed in to Supabase. Automatic sync is on.";
+        }
+        await SupabaseSync.RefreshStatusAsync();
+        return "Signed in to Supabase.";
+    }, "Sign-in failed");
+
+    private Task SupabaseSignOutAsync() => RunSupabaseActionAsync(async () =>
+    {
+        await SupabaseSync.SignOutAsync();
+        return "Signed out of Supabase.";
+    }, "Sign-out failed");
+
+    private Task SupabaseCheckAsync() => RunSupabaseActionAsync(async () =>
+    {
+        await SupabaseSync.RefreshStatusAsync();
+        if (!string.IsNullOrWhiteSpace(SupabaseSync.LastError))
+            throw new InvalidOperationException(SupabaseSync.LastError);
+        return "Supabase status refreshed.";
+    }, "Check failed");
+
+    private async Task SupabaseSyncAsync(SupabaseSyncMode mode)
+    {
+        var warning = mode switch
+        {
+            SupabaseSyncMode.ForcePull => "This will make your local library match Supabase exactly. Local-only changes will be lost. Continue?",
+            SupabaseSyncMode.ForcePush => "This will make Supabase match your local library exactly. Changes made on other devices will be lost. Continue?",
+            _ => null
+        };
+        if (warning != null && !await JS.InvokeAsync<bool>("confirm", warning)) return;
+
+        await RunSupabaseActionAsync(async () =>
+        {
+            var result = await SupabaseSync.SyncAsync(mode);
+            return result.Describe(mode);
+        }, "Sync failed");
+    }
+
+    private void HandleSupabaseStatusChanged() => _ = InvokeAsync(StateHasChanged);
+
+    private async Task SaveGistSettingsAsync()
+    {
+        try
+        {
+            syncBusy = true;
+            gistStatusMessage = "";
+            gistStatusIsError = false;
+
+            await GistSync.SaveSettingsAsync(new GistSettings
+            {
+                GistId = gistId,
+                PersonalAccessToken = gistPat
+            });
+            await AutoSync.RefreshStatusAsync();
+
+            gistStatusMessage = "Sync settings saved locally.";
+        }
+        catch (Exception ex)
+        {
+            gistStatusIsError = true;
+            gistStatusMessage = $"Error saving settings: {ex.Message}";
+        }
+        finally
+        {
+            syncBusy = false;
+        }
+    }
+
+    private async Task CheckSyncStatusAsync()
+    {
+        try
+        {
+            syncBusy = true;
+            gistStatusMessage = "";
+            gistStatusIsError = false;
+
+            await GistSync.SaveSettingsAsync(new GistSettings
+            {
+                GistId = gistId,
+                PersonalAccessToken = gistPat
+            });
+            await AutoSync.RefreshStatusAsync();
+
+            gistStatusMessage = "Sync status refreshed.";
+        }
+        catch (Exception ex)
+        {
+            gistStatusIsError = true;
+            gistStatusMessage = $"Sync check failed: {ex.Message}";
+        }
+        finally
+        {
+            syncBusy = false;
+        }
+    }
+
+    private async Task SyncNowAsync()
+    {
+        try
+        {
+            syncBusy = true;
+            gistStatusMessage = "";
+            gistStatusIsError = false;
+
+            await GistSync.SaveSettingsAsync(new GistSettings
+            {
+                GistId = gistId,
+                PersonalAccessToken = gistPat
+            });
+            await AutoSync.SyncNowAsync();
+
+            gistStatusMessage = "Smart sync completed.";
+        }
+        catch (Exception ex)
+        {
+            gistStatusIsError = true;
+            gistStatusMessage = $"Sync failed: {ex.Message}";
+        }
+        finally
+        {
+            syncBusy = false;
+        }
+    }
+
+    private async Task PullNowAsync()
+    {
+        try
+        {
+            var confirmed = await JS.InvokeAsync<bool>("confirm", "This will OVERWRITE your local library with the data from GitHub. Are you sure?");
+            if (!confirmed) return;
+
+            syncBusy = true;
+            gistStatusMessage = "";
+            gistStatusIsError = false;
+
+            await AutoSync.ManualPullAsync();
+            gistStatusMessage = "Local data updated from Gist.";
+        }
+        catch (Exception ex)
+        {
+            gistStatusIsError = true;
+            gistStatusMessage = $"Pull failed: {ex.Message}";
+        }
+        finally
+        {
+            syncBusy = false;
+        }
+    }
+
+    private async Task PushNowAsync()
+    {
+        try
+        {
+            var confirmed = await JS.InvokeAsync<bool>("confirm", "This will OVERWRITE the data on GitHub with your local library. Are you sure?");
+            if (!confirmed) return;
+
+            syncBusy = true;
+            gistStatusMessage = "";
+            gistStatusIsError = false;
+
+            await AutoSync.ManualPushAsync();
+            gistStatusMessage = "Gist data updated from local library.";
+        }
+        catch (Exception ex)
+        {
+            gistStatusIsError = true;
+            gistStatusMessage = $"Push failed: {ex.Message}";
+        }
+        finally
+        {
+            syncBusy = false;
+        }
+    }
+
+    private async Task ClearLibrary()
+    {
+        var confirmed = await JS.InvokeAsync<bool>("confirm", "Are you sure you want to PERMANENTLY delete your entire library? This cannot be undone.");
+        if (confirmed)
+        {
+            await WatchlistSvc.ClearAllDataAsync();
+            statusMessage = "Library cleared successfully.";
+            StateHasChanged();
+        }
+    }
+
+    private async Task ExportWatchlistJsonAsync()
+    {
+        try
+        {
+            var json = System.Text.Json.JsonSerializer.Serialize(WatchlistSvc.Items, new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
+            var filename = $"movie-log-watchlist-{DateTime.Now:yyyy-MM-dd}.json";
+            await JS.InvokeVoidAsync("uiHelpers.downloadFile", filename, json);
+        }
+        catch (Exception ex)
+        {
+            statusMessage = $"Error exporting watchlist: {ex.Message}";
+        }
+    }
+
+    private async Task ExportLocalStorageAsync()
+    {
+        try
+        {
+            backupStatusMessage = "";
+            backupStatusIsError = false;
+            var json = await LocalStore.ExportAllAsync();
+            var filename = $"movie-log-full-backup-{DateTime.Now:yyyy-MM-dd}.json";
+            await JS.InvokeVoidAsync("uiHelpers.downloadFile", filename, json);
+            backupStatusMessage = "Local storage backup exported.";
+        }
+        catch (Exception ex)
+        {
+            backupStatusIsError = true;
+            backupStatusMessage = $"Export failed: {ex.Message}";
+        }
+    }
+
+    private async Task HandleLocalStorageImport(InputFileChangeEventArgs e)
+    {
+        try
+        {
+            backupStatusMessage = "";
+            backupStatusIsError = false;
+
+            var confirmed = await JS.InvokeAsync<bool>("confirm", "This will OVERWRITE all your current settings and library with the backup data. The app will reload after import. Continue?");
+            if (!confirmed) return;
+
+            using var stream = e.File.OpenReadStream(20_971_520); // 20MB limit
+            using var reader = new StreamReader(stream);
+            var json = await reader.ReadToEndAsync();
+
+            if (string.IsNullOrWhiteSpace(json))
+            {
+                backupStatusIsError = true;
+                backupStatusMessage = "The selected file is empty.";
+                return;
+            }
+
+            await LocalStore.ImportAllAsync(json);
+            backupStatusMessage = "Backup restored successfully. Reloading...";
+            StateHasChanged();
+
+            await Task.Delay(1500);
+            await JS.InvokeVoidAsync("location.reload");
+        }
+        catch (Exception ex)
+        {
+            backupStatusIsError = true;
+            backupStatusMessage = $"Import failed: {ex.Message}";
+        }
+    }
+
+    private void HandleAutoSyncStatusChanged()
+    {
+        RefreshAutoSyncStatus();
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private void RefreshAutoSyncStatus()
+    {
+        autoSyncLastAt = AutoSync.LastSyncAt?.ToLocalTime().ToString("MMM dd, yyyy HH:mm:ss");
+        autoSyncDirection = AutoSync.LastSyncDirection;
+        autoSyncLastError = AutoSync.LastError;
+        syncStateLabel = AutoSync.SyncStateLabel;
+        syncRemoteSummary = AutoSync.LastRemoteSummary;
+        syncHasConflict = AutoSync.HasConflict;
+        syncActionNeeded = AutoSync.HasUnsyncedLocalChanges || AutoSync.HasRemoteChanges || AutoSync.HasConflict;
+    }
+
+    private async Task SaveTmdbKeyAsync()
+    {
+        WatchlistSvc.TmdbApiKey = tmdbApiKeyInput.Trim();
+        await Task.CompletedTask;
+        tmdbKeyMessage = "TMDB key saved.";
+        await Task.Delay(2000);
+        tmdbKeyMessage = "";
+        StateHasChanged();
+    }
+
+    public void Dispose()
+    {
+        AutoSync.OnStatusChanged -= HandleAutoSyncStatusChanged;
+        SupabaseSync.OnStatusChanged -= HandleSupabaseStatusChanged;
+    }
+
+    private async Task HandleFileSelected(InputFileChangeEventArgs e)
+    {
+        try
+        {
+            statusMessage = "Reading file...";
+            StateHasChanged();
+
+            using var stream = e.File.OpenReadStream(10_485_760);
+            using var reader = new StreamReader(stream);
+            
+            var config = new CsvHelper.Configuration.CsvConfiguration(System.Globalization.CultureInfo.InvariantCulture)
+            {
+                PrepareHeaderForMatch = args => args.Header.ToLower().Replace(" ", "").Replace("_", "").Replace("\"", ""),
+                HeaderValidated = null,
+                MissingFieldFound = null,
+                TrimOptions = CsvHelper.Configuration.TrimOptions.Trim
+            };
+
+            using var csv = new CsvHelper.CsvReader(reader, config);
+            await csv.ReadAsync();
+            csv.ReadHeader(); 
+            
+            var headers = csv.HeaderRecord?.ToList() ?? new List<string>();
+
+            var mergedItems = new List<WatchlistItem>(WatchlistSvc.Items);
+            var existingIds = new HashSet<string>(
+                mergedItems.Where(i => !string.IsNullOrWhiteSpace(i.ImdbId))
+                          .Select(i => i.ImdbId),
+                StringComparer.OrdinalIgnoreCase);
+
+            static string NormalizeHeader(string value) =>
+                value.ToLower().Replace(" ", "").Replace("_", "").Replace("\"", "");
+
+            var normalizedHeaderToActual = headers
+                .Select(h => new { Actual = h, Normalized = NormalizeHeader(h) })
+                .GroupBy(h => h.Normalized)
+                .ToDictionary(g => g.Key, g => g.First().Actual, StringComparer.OrdinalIgnoreCase);
+
+            static string? ReadByAliases(CsvHelper.CsvReader csvReader, Dictionary<string, string> headerMap, string[] aliases)
+            {
+                foreach (var alias in aliases)
+                {
+                    if (headerMap.TryGetValue(alias, out var actualHeader))
+                    {
+                        return csvReader.GetField(actualHeader);
+                    }
+                }
+                return null;
+            }
+
+            var aliasSet = GetAliasSet(selectedImportSource);
+
+            importTotal = 0;
+            importProgress = 0;
+            int importErrorCount = 0;
+            int newItemsCount = 0;
+            int duplicateCount = 0;
+
+            while (await csv.ReadAsync())
+            {
+                importTotal++;
+                importProgress++;
+                if (importProgress % 5 == 0)
+                {
+                    statusMessage = $"Hydrating {importProgress} / {importTotal}...";
+                    StateHasChanged();
+                }
+
+                var id = ReadByAliases(csv, normalizedHeaderToActual, aliasSet.IdAliases);
+                var tmdbIdRaw = ReadByAliases(csv, normalizedHeaderToActual, aliasSet.TmdbAliases);
+                var title = ReadByAliases(csv, normalizedHeaderToActual, aliasSet.TitleAliases);
+                var year = ReadByAliases(csv, normalizedHeaderToActual, aliasSet.YearAliases);
+                var rating = ReadByAliases(csv, normalizedHeaderToActual, aliasSet.RatingAliases);
+                var type = ReadByAliases(csv, normalizedHeaderToActual, aliasSet.TypeAliases);
+                var directors = ReadByAliases(csv, normalizedHeaderToActual, aliasSet.DirectorAliases);
+                var genres = ReadByAliases(csv, normalizedHeaderToActual, aliasSet.GenreAliases);
+                string? posterPath = null;
+
+                // If type is missing, try to infer it from any URL present in the row
+                string? urlHint = null;
+                if (string.IsNullOrWhiteSpace(type))
+                {
+                    // Check the id field first — Letterboxd exports a full URL as the id column
+                    if (!string.IsNullOrWhiteSpace(id) && id.Contains("://"))
+                        urlHint = id;
+
+                    // Otherwise scan every cell for any URL containing type path segments
+                    if (urlHint == null)
+                    {
+                        foreach (var header in headers)
+                        {
+                            var cell = csv.GetField(header);
+                            if (!string.IsNullOrWhiteSpace(cell) && cell.Contains("://"))
+                            {
+                                urlHint = cell;
+                                break;
+                            }
+                        }
+                    }
+                }
+
+                if (string.IsNullOrEmpty(title)) {
+                    importErrorCount++;
+                    continue;
+                }
+
+                string? finalImdbId = NormalizeImdbId(id);
+                int? parsedYear = null;
+                if (!string.IsNullOrEmpty(year))
+                {
+                    var yearDigits = new string(year.TakeWhile(char.IsDigit).ToArray());
+                    if (int.TryParse(yearDigits, out int py)) parsedYear = py;
+                }
+
+                // Hydration: If ID is missing, resolve it asynchronously
+                if (string.IsNullOrEmpty(finalImdbId))
+                {
+                    if (!string.IsNullOrWhiteSpace(tmdbIdRaw) && int.TryParse(new string(tmdbIdRaw.Where(char.IsDigit).ToArray()), out var tmdbId))
+                    {
+                        var mediaType = InferMediaType(type, urlHint);
+                        var tmdbMovie = await WatchlistSvc.GetTmdbDetailsByIdAsync(tmdbId, mediaType);
+                        finalImdbId = NormalizeImdbId(tmdbMovie?.ImdbId);
+                    }
+
+                    if (string.IsNullOrEmpty(finalImdbId))
+                    {
+                        finalImdbId = await WatchlistSvc.ResolveImdbIdAsync(title, parsedYear);
+                    }
+
+                    // If we hydrated from TMDB, we might have better genres
+                    if (string.IsNullOrEmpty(genres) && !string.IsNullOrEmpty(finalImdbId))
+                    {
+                        var tmdbItem = await WatchlistSvc.GetTmdbDetailsAsync(finalImdbId);
+                        if (tmdbItem != null && tmdbItem.GenreList.Any())
+                        {
+                            genres = string.Join(", ", tmdbItem.GenreList.Select(g => g.Name));
+                        }
+                        if (tmdbItem != null && !string.IsNullOrEmpty(tmdbItem.PosterPath))
+                        {
+                            posterPath = tmdbItem.PosterPath;
+                        }
+                    }
+                }
+
+                if (!string.IsNullOrEmpty(finalImdbId))
+                {
+                    if (existingIds.Contains(finalImdbId))
+                    {
+                        duplicateCount++;
+                        continue;
+                    }
+
+                    int? rating20 = null;
+                    if (!string.IsNullOrEmpty(rating))
+                    {
+                        var ratingDigits = new string(rating.TakeWhile(c => char.IsDigit(c) || c == '.').ToArray());
+                        if (double.TryParse(ratingDigits, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out double pr)) {
+                            // Detect scale
+                            if (pr > 10) // Assume 1-100
+                                rating20 = (int)Math.Round(pr);
+                            else // Assume 1-10
+                                rating20 = (int)Math.Round(pr * 10.0);
+                            
+                            if (rating20 > 100) rating20 = 100;
+                            if (rating20 < 1) rating20 = 1;
+                        }
+                    }
+
+                    var dateAddedStr = ReadByAliases(csv, normalizedHeaderToActual, new[] { "daterated", "dateadded", "watchedon", "datewatched", "added", "createdat", "date", "ratingdate", "watched" });
+                    DateTime dateAdded = DateTime.Now;
+                    if (!string.IsNullOrEmpty(dateAddedStr) && DateTime.TryParse(dateAddedStr, out var parsedDate)) {
+                        dateAdded = parsedDate;
+                    }
+
+                    var normalizedImdbId = finalImdbId.Trim();
+                    mergedItems.Add(new WatchlistItem {
+                        ImdbId = normalizedImdbId,
+                        Title = title.Trim(),
+                        TitleType = InferTitleType(type, urlHint),
+                        Year = year?.Trim() ?? "",
+                        Director = directors?.Trim() ?? "",
+                        Genres = genres?.Trim() ?? "",
+                        PosterPath = posterPath,
+                        ParsedYear = parsedYear ?? 0,
+                        Status = importAsWatched ? WatchlistStatus.Watched : WatchlistStatus.Pending,
+                        DateAdded = dateAdded,
+                        Rating20 = rating20,
+                        UserRating = rating20.HasValue ? (int)Math.Max(1, Math.Min(10, Math.Round(rating20.Value / 10.0))) : null
+                    });
+                    existingIds.Add(normalizedImdbId);
+                    newItemsCount++;
+                }
+                else
+                {
+                    importErrorCount++;
+                }
+            }
+
+            if (newItemsCount > 0) {
+                await WatchlistSvc.UpdateListAsync(mergedItems);
+                statusMessage = $"Success ({selectedImportSource}): Added {newItemsCount} new items. (Skipped {duplicateCount} duplicates, {importErrorCount} failures)";
+            }
+            else {
+                statusMessage = $"No new items found ({selectedImportSource}). ({duplicateCount} already in library, {importErrorCount} failures)";
+            }
+
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"CSV Import Detail Error: {ex}");
+            statusMessage = $"Error: {ex.Message}";
+        }
+    }
+
+    private static string? NormalizeImdbId(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+            return null;
+
+        var value = raw.Trim();
+        if (value.StartsWith("http", StringComparison.OrdinalIgnoreCase))
+        {
+            var marker = value.IndexOf("/title/", StringComparison.OrdinalIgnoreCase);
+            if (marker >= 0)
+            {
+                var rest = value[(marker + "/title/".Length)..];
+                var slash = rest.IndexOf('/');
+                value = slash >= 0 ? rest[..slash] : rest;
+            }
+        }
+
+        if (!value.StartsWith("tt", StringComparison.OrdinalIgnoreCase))
+            return null;
+
+        return value.ToLowerInvariant();
+    }
+
+    private static string InferTitleType(string? type, string? urlHint = null)
+    {
+        // 1. Use explicit type field if present
+        if (!string.IsNullOrWhiteSpace(type))
+        {
+            var t = type.ToLowerInvariant();
+            if (t.Contains("tv") || t.Contains("show") || t.Contains("series") || t.Contains("episode") || t.Contains("mini"))
+                return "TV Series";
+            if (t.Contains("short"))
+                return "Short";
+            if (t.Contains("documentary"))
+                return "Documentary";
+            return "Movie";
+        }
+
+        // 2. Try to infer from URL path segments
+        if (!string.IsNullOrWhiteSpace(urlHint))
+        {
+            var u = urlHint.ToLowerInvariant();
+            // TV indicators in URL
+            if (u.Contains("/tv/") || u.Contains("/show/") || u.Contains("/shows/") ||
+                u.Contains("/series/") || u.Contains("/episode/") || u.Contains("/tvseries"))
+                return "TV Series";
+            // Movie indicators in URL
+            if (u.Contains("/movie/") || u.Contains("/movies/") || u.Contains("/film/") || u.Contains("/films/"))
+                return "Movie";
+        }
+
+        // 3. Default fallback
+        return "Movie";
+    }
+
+    private static string InferMediaType(string? type, string? urlHint = null)
+    {
+        var titleType = InferTitleType(type, urlHint);
+        return titleType == "TV Series" ? "tv" : "movie";
+    }
+
+    private sealed class ImportAliasSet
+    {
+        public string[] IdAliases { get; init; } = Array.Empty<string>();
+        public string[] TmdbAliases { get; init; } = Array.Empty<string>();
+        public string[] TitleAliases { get; init; } = Array.Empty<string>();
+        public string[] YearAliases { get; init; } = Array.Empty<string>();
+        public string[] RatingAliases { get; init; } = Array.Empty<string>();
+        public string[] TypeAliases { get; init; } = Array.Empty<string>();
+        public string[] DirectorAliases { get; init; } = Array.Empty<string>();
+        public string[] GenreAliases { get; init; } = Array.Empty<string>();
+    }
+
+    private static ImportAliasSet GetAliasSet(string source)
+    {
+        var imdb = new ImportAliasSet
+        {
+            IdAliases = new[] { "const", "imdbid", "id", "tconst", "imdb", "ttid", "imdburl" },
+            TmdbAliases = new[] { "tmdbid", "tmdb", "tmdb_id" },
+            TitleAliases = new[] { "title", "name", "filmtitle", "subject", "movietitle" },
+            YearAliases = new[] { "year", "releasedate", "releaseyear", "release", "filmyear" },
+            RatingAliases = new[] { "yourrating", "rating", "score", "userrating", "star", "filmrating" },
+            TypeAliases = new[] { "titletype", "type", "mediatype" },
+            DirectorAliases = new[] { "directors", "director" },
+            GenreAliases = new[] { "genres", "genre" }
+        };
+
+        var letterboxd = new ImportAliasSet
+        {
+            IdAliases = new[] { "imdbid", "imdb", "imdburl", "const", "id" },
+            TmdbAliases = new[] { "tmdbid", "tmdb", "tmdb_id" },
+            TitleAliases = new[] { "name", "title", "filmtitle" },
+            YearAliases = new[] { "year", "releasedate" },
+            RatingAliases = new[] { "rating", "yourrating", "score" },
+            TypeAliases = new[] { "type", "mediatype", "titletype" },
+            DirectorAliases = new[] { "director", "directors" },
+            GenreAliases = new[] { "genres", "genre", "genreids" }
+        };
+
+        var trakt = new ImportAliasSet
+        {
+            IdAliases = new[] { "imdb", "imdbid", "const", "id", "imdburl" },
+            TmdbAliases = new[] { "tmdb", "tmdbid", "tmdb_id" },
+            TitleAliases = new[] { "title", "show", "movie", "name" },
+            YearAliases = new[] { "year", "released", "releasedate", "firstaired" },
+            RatingAliases = new[] { "rating", "score", "userrating" },
+            TypeAliases = new[] { "type", "mediatype", "titletype" },
+            DirectorAliases = new[] { "director", "directors" },
+            GenreAliases = new[] { "genres", "genre", "tags" }
+        };
+
+        var generic = new ImportAliasSet
+        {
+            IdAliases = new[] { "imdbid", "imdb", "id", "const", "critickerid", "tconst", "ttid", "imdburl" },
+            TmdbAliases = new[] { "tmdb", "tmdbid", "tmdb_id" },
+            TitleAliases = new[] { "title", "name", "filmtitle", "subject", "originalname", "filmname", "movietitle" },
+            YearAliases = new[] { "year", "releasedate", "yearpublished", "release", "releaseyear", "filmyear", "firstaired" },
+            RatingAliases = new[] { "yourrating", "rating", "score", "userrating", "star", "filmrating" },
+            TypeAliases = new[] { "titletype", "type", "mediatype" },
+            DirectorAliases = new[] { "directors", "director" },
+            GenreAliases = new[] { "genres", "genre", "category", "tags" }
+        };
+
+        return source switch
+        {
+            "Imdb" => imdb,
+            "Letterboxd" => letterboxd,
+            "Trakt" => trakt,
+            "Generic" => generic,
+            _ => generic
+        };
+    }
+}
+
+<style>
+    .pointer { cursor: pointer; }
+    .transition-all { transition: all 0.2s ease-in-out; }
+    .x-small { font-size: 0.75rem; }
+</style>

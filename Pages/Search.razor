@@ -1,0 +1,554 @@
+@page "/search/{Query}"
+@using MyPrivateWatchlist.Models
+@using MyPrivateWatchlist.Components
+@inject HttpClient Http
+@inject IJSRuntime JS
+@inject MyPrivateWatchlist.Services.WatchlistService WatchlistSvc
+@implements IDisposable
+
+<PageTitle>Search Results</PageTitle>
+
+<div class="page-shell">
+
+    <div class="toolbar-primary">
+        <button class="tb-btn @(isEditing ? "active" : "")" @onclick="ToggleEdit">
+            <i class="bi @(isEditing ? "bi-check-lg" : "bi-pencil")"></i>
+            <span class="tb-label">@(isEditing ? "Done" : "Edit")</span>
+        </button>
+
+        <div class="tb-divider"></div>
+
+        <button class="tb-btn tb-btn-sort @(_searchSortColumn == "Relevance" ? "sorted" : "")"
+                @onclick='() => ToggleSearchSort("Relevance")'>
+            <i class="bi bi-stars"></i>
+            <span class="tb-label">Relevance</span>
+        </button>
+        <button class="tb-btn tb-btn-sort @(_searchSortColumn == "Title" ? "sorted" : "")"
+                @onclick='() => ToggleSearchSort("Title")'>
+            <i class="bi @(_searchSortColumn == "Title"
+                ? (_searchSortDescending ? "bi-sort-alpha-up-alt" : "bi-sort-alpha-down")
+                : "bi-sort-alpha-down")"></i>
+            <span class="tb-label">Title</span>
+        </button>
+        <button class="tb-btn tb-btn-sort @(_searchSortColumn == "Year" ? "sorted" : "")"
+                @onclick='() => ToggleSearchSort("Year")'>
+            <i class="bi @(_searchSortColumn == "Year"
+                ? (_searchSortDescending ? "bi-sort-numeric-up-alt" : "bi-sort-numeric-down")
+                : "bi-sort-numeric-down")"></i>
+            <span class="tb-label">Year</span>
+        </button>
+
+        <div class="tb-divider"></div>
+
+        <button class="tb-btn @(!isCardView ? "active" : "")" @onclick="SetViewTable" title="Table view">
+            <i class="bi bi-list-ul"></i>
+        </button>
+        <button class="tb-btn @(isCardView ? "active" : "")" @onclick="SetViewCard" title="Card view">
+            <i class="bi bi-grid-3x2-gap"></i>
+        </button>
+
+        <div class="tb-spacer"></div>
+        <span class="text-secondary d-none d-sm-inline search-title" style="font-size:0.76rem;white-space:nowrap;padding-right:4px;">
+            "@Uri.UnescapeDataString(Query)"
+        </span>
+    </div>
+
+    @if (isEditing)
+    {
+        <div class="toolbar-actions @(_selectedKeys.Count > 0 ? "has-selection" : "")">
+            <input type="checkbox" class="form-check-input shadow-none flex-shrink-0"
+                   style="width:17px;height:17px;cursor:pointer;margin-right:6px;"
+                   checked="@IsAllSelected" @onchange="ToggleSelectAll"
+                   title="Select all" />
+            @if (_selectedKeys.Count > 0)
+            {
+                <span class="sel-badge">@_selectedKeys.Count selected</span>
+                <button class="tb-btn tb-btn-primary live" @onclick="BulkAddToWatchlist">
+                    <i class="bi bi-plus-lg"></i>
+                    <span class="tb-label">Add to Watchlist</span>
+                </button>
+                <button class="tb-btn tb-btn-success live" @onclick="BulkStartWatching">
+                    <i class="bi bi-play-fill"></i>
+                    <span class="tb-label">Start Watching</span>
+                </button>
+                <button class="tb-btn tb-btn-danger live" @onclick="BulkRemove">
+                    <i class="bi bi-trash3-fill"></i>
+                    <span class="tb-label">Remove</span>
+                </button>
+            }
+            else
+            {
+                <span class="sel-hint"><i class="bi bi-check2-square me-1 opacity-50"></i>Select items to perform bulk actions</span>
+            }
+        </div>
+    }
+
+    @if (isLoading)
+    {
+        <div class="page-content" style="overflow-y:auto;display:flex;align-items:center;justify-content:center;">
+            <div class="spinner-border text-secondary" style="width:3rem;height:3rem;" role="status">
+                <span class="visually-hidden">Loading...</span>
+            </div>
+        </div>
+    }
+    else if (results != null)
+    {
+        <div class="page-content scroll-y">
+            @if (IsPersonSearch)
+            {
+                @if (PersonResults.Any())
+                {
+                    <div class="px-3 pt-3 mb-2">
+                        <div class="d-flex align-items-center justify-content-between mb-3">
+                            <h6 class="fw-bold m-0 text-uppercase letter-spacing-05 opacity-75" style="font-size: 0.75rem;">People Found (@PersonResults.Count())</h6>
+                        </div>
+                        <div class="row row-cols-2 row-cols-sm-3 row-cols-md-4 row-cols-lg-6 g-3">
+                            @foreach (var person in PersonResults.Take(12))
+                            {
+                                <div class="col">
+                                    <PersonCard Person="person" />
+                                </div>
+                            }
+                        </div>
+                    </div>
+                }
+                else
+                {
+                    <div class="text-center py-5">
+                        <i class="bi bi-person-search fs-1 d-block mb-3 text-secondary opacity-25"></i>
+                        <p class="fs-5 text-secondary">No people found for "@Uri.UnescapeDataString(Query)".</p>
+                    </div>
+                }
+            }
+            else if (MediaResults.Any())
+            {
+                @if (!isCardView)
+                {
+                    <MovieGridTable Items="GridProxyItems"
+                                   IsEditing="isEditing"
+                                   SelectedIds="_selectedKeys"
+                                   OnToggleSelect="ToggleSelect"
+                                   OnItemClick="(item) => HandleRowClick(null, item.ImdbId)"
+                                   ShowSummary="true"
+                                   TotalCount="GridProxyItems.Count"
+                                   SortInfo="@_searchSortColumn"
+                                   ShowUserRatingOnly="true"
+                                   UserRatedIds="@UserRatedIdsSet">
+                    </MovieGridTable>
+                }
+                else
+                {
+                    <div class="table-wrap table-wrap--wide p-2">
+                        <div class="card-list-frame">
+                            <div class="row row-cols-1 g-0">
+                                @foreach (var item in GridProxyItems)
+                                {
+                                    <div class="col card-row" @key="item.ImdbId">
+                                        <MovieCard Item="item"
+                                                   IsEditMode="@isEditing"
+                                                   IsSelected="@_selectedKeys.Contains(item.ImdbId)"
+                                                   OnToggleSelect="@(() => ToggleSelect(item.ImdbId))"
+                                                   OnClick="@(itm => HandleRowClick(null, itm.ImdbId))"
+                                                   ShowActionButtons="false"
+                                                   ShowTracking="false"
+                                                   ShowRating="true"/>
+                                    </div>
+                                }
+                            </div>
+                        </div>
+                    </div>
+                }
+            }
+            else
+            {
+                <div class="text-center py-5">
+                    <i class="bi bi-search fs-1 d-block mb-3 text-secondary opacity-25"></i>
+                    <p class="fs-5 text-secondary">No movies or shows found for "@Uri.UnescapeDataString(Query)".</p>
+                </div>
+            }
+        </div>
+    }
+    else
+    {
+        <div class="page-content" style="overflow-y:auto;display:flex;align-items:center;justify-content:center;">
+            <div class="text-center py-5 text-secondary opacity-50">
+                <i class="bi bi-search fs-1 d-block mb-2"></i>
+                <p>Searching...</p>
+            </div>
+        </div>
+    }
+
+</div>
+
+@code {
+    [Parameter] public string Query { get; set; } = "";
+    [SupplyParameterFromQuery(Name = "type")] public string? SearchType { get; set; }
+
+    private bool isEditing = false;
+    private bool isLoading = false;
+    private bool isCardView = true;
+    private DotNetObjectReference<Search>? _holdRef;
+    private List<TmdbSearchResultItem>? results;
+    private Dictionary<string, string> directorsMap = new();
+    private CancellationTokenSource? cts;
+    private int _directorRefreshCounter = 0;
+    private string _searchSortColumn = "Relevance";
+    private bool _searchSortDescending = true;
+    private HashSet<string> _selectedKeys = new();
+
+    private bool IsPersonSearch => string.Equals(SearchType, "person", StringComparison.OrdinalIgnoreCase);
+
+    private void SetViewTable()
+    {
+        isCardView = false;
+        _ = JS.InvokeVoidAsync("sessionStorage.setItem", "search_view", "table");
+    }
+
+    private void SetViewCard()
+    {
+        isCardView = true;
+        _ = JS.InvokeVoidAsync("sessionStorage.setItem", "search_view", "card");
+    }
+
+    private IEnumerable<TmdbSearchResultItem> PersonResults => results == null
+        ? Enumerable.Empty<TmdbSearchResultItem>()
+        : results.Where(r => r.MediaType == "person");
+
+    private IEnumerable<TmdbSearchResultItem> MediaResults => results == null
+        ? Enumerable.Empty<TmdbSearchResultItem>()
+        : results.Where(r => r.MediaType == "movie" || r.MediaType == "tv");
+
+    private IEnumerable<TmdbSearchResultItem> ActualSortedResults
+    {
+        get
+        {
+            var media = MediaResults;
+            if (_searchSortColumn == "Relevance") return media;
+            if (_searchSortColumn == "Title")
+                return _searchSortDescending ? media.OrderByDescending(r => r.DisplayTitle) : media.OrderBy(r => r.DisplayTitle);
+            return _searchSortDescending ? media.OrderByDescending(r => r.DisplayDate) : media.OrderBy(r => r.DisplayDate);
+        }
+    }
+
+    private IEnumerable<TmdbSearchResultItem> SortedResults => ActualSortedResults;
+
+    private List<WatchlistItem> GridProxyItems => SortedResults.Select(r =>
+    {
+        var key = $"{r.MediaType}-{r.Id}";
+        directorsMap.TryGetValue(key, out var dir);
+        var libItem = FindLibraryItem(r);
+        return new WatchlistItem
+        {
+            ImdbId = key,
+            Title = r.DisplayTitle,
+            Year = GetSearchResultYear(r),
+            TitleType = r.MediaType == "movie" ? "Movie" : "TV Series",
+            Rating20 = libItem?.Rating20,
+            PosterPath = r.PosterPath,
+            Director = dir
+        };
+    }).ToList();
+
+    private HashSet<string> UserRatedIdsSet =>
+        SortedResults
+            .Where(r =>
+            {
+                var lib = FindLibraryItem(r);
+                return lib?.Rating20 != null;
+            })
+            .Select(r => $"{r.MediaType}-{r.Id}")
+            .ToHashSet();
+
+    private bool IsAllSelected
+    {
+        get
+        {
+            var keys = SortedResults.Select(r => $"{r.MediaType}-{r.Id}").ToList();
+            return keys.Count > 0 && keys.All(k => _selectedKeys.Contains(k));
+        }
+    }
+
+    private void ToggleSelectAll()
+    {
+        var keys = ActualSortedResults.Select(r => $"{r.MediaType}-{r.Id}").ToList();
+        if (IsAllSelected)
+        {
+            foreach (var k in keys) _selectedKeys.Remove(k);
+        }
+        else
+        {
+            foreach (var k in keys) _selectedKeys.Add(k);
+        }
+    }
+
+    private void ToggleSelect(string key)
+    {
+        if (!_selectedKeys.Remove(key))
+            _selectedKeys.Add(key);
+    }
+
+    private void ToggleEdit()
+    {
+        isEditing = !isEditing;
+        if (!isEditing) _selectedKeys.Clear();
+    }
+
+    private void HandleRowClick(TmdbSearchResultItem? item, string itemKey)
+    {
+        if (isEditing)
+        {
+            ToggleSelect(itemKey);
+        }
+        else
+        {
+            var match = results?.FirstOrDefault(r => $"{r.MediaType}-{r.Id}" == itemKey);
+            if (match != null) _ = WatchlistSvc.ShowDetailsAsync(match);
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            try
+            {
+                _holdRef = DotNetObjectReference.Create(this);
+                await JS.InvokeVoidAsync("holdSelect.init", _holdRef);
+            }
+            catch { }
+
+            try
+            {
+                var savedSort = await JS.InvokeAsync<string?>("sessionStorage.getItem", "search_sort");
+                var savedSortDesc = await JS.InvokeAsync<string?>("sessionStorage.getItem", "search_sort_desc");
+                var savedView = await JS.InvokeAsync<string?>("sessionStorage.getItem", "search_view");
+                if (!string.IsNullOrEmpty(savedSort)) _searchSortColumn = savedSort;
+                if (!string.IsNullOrEmpty(savedSortDesc)) _searchSortDescending = savedSortDesc == "true";
+                if (!string.IsNullOrEmpty(savedView)) isCardView = savedView == "card";
+                StateHasChanged();
+            }
+            catch { }
+        }
+    }
+
+    [Microsoft.JSInterop.JSInvokable]
+    public void OnHoldSelect(string rowKey)
+    {
+        if (string.IsNullOrWhiteSpace(rowKey)) return;
+        if (!isEditing) isEditing = true;
+        _selectedKeys.Add(rowKey);
+        StateHasChanged();
+    }
+
+    private void ToggleSearchSort(string col)
+    {
+        if (_searchSortColumn == col)
+        {
+            if (col != "Relevance") _searchSortDescending = !_searchSortDescending;
+        }
+        else
+        {
+            _searchSortColumn = col;
+            _searchSortDescending = col == "Year";
+        }
+
+        _ = JS.InvokeVoidAsync("sessionStorage.setItem", "search_sort", _searchSortColumn);
+        _ = JS.InvokeVoidAsync("sessionStorage.setItem", "search_sort_desc", _searchSortDescending.ToString().ToLowerInvariant());
+    }
+
+    private async Task BulkAddToWatchlist()
+    {
+        foreach (var item in SortedResults.Where(r => _selectedKeys.Contains($"{r.MediaType}-{r.Id}")).ToList())
+        {
+            if (FindLibraryItem(item) == null) await HandleStatusClick(item, WatchlistStatus.Pending);
+        }
+
+        _selectedKeys.Clear();
+        StateHasChanged();
+    }
+
+    private async Task BulkStartWatching()
+    {
+        foreach (var item in SortedResults.Where(r => _selectedKeys.Contains($"{r.MediaType}-{r.Id}")).ToList())
+        {
+            await HandleStatusClick(item, WatchlistStatus.Watching);
+        }
+
+        _selectedKeys.Clear();
+        StateHasChanged();
+    }
+
+    private async Task BulkRemove()
+    {
+        foreach (var item in SortedResults.Where(r => _selectedKeys.Contains($"{r.MediaType}-{r.Id}")).ToList())
+        {
+            var lib = FindLibraryItem(item);
+            if (lib != null) await WatchlistSvc.RemoveFromWatchlistAsync(lib);
+        }
+
+        _selectedKeys.Clear();
+        StateHasChanged();
+    }
+
+    private WatchlistItem? FindLibraryItem(TmdbSearchResultItem item)
+        => WatchlistSvc.Items.FirstOrDefault(i =>
+            i.Title.Equals(item.DisplayTitle, StringComparison.OrdinalIgnoreCase) &&
+            (item.DisplayDate.Length >= 4 && i.Year.Contains(item.DisplayDate[..4])));
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await WatchlistSvc.InitializeAsync();
+        if (string.IsNullOrWhiteSpace(Query)) return;
+
+        cts?.Cancel();
+        cts = new CancellationTokenSource();
+        directorsMap.Clear();
+        _directorRefreshCounter = 0;
+        _selectedKeys.Clear();
+        isEditing = false;
+        isLoading = true;
+        results = null;
+
+        try
+        {
+            var decodedQuery = Uri.UnescapeDataString(Query);
+
+            if (IsPersonSearch)
+            {
+                var apiKey = WatchlistSvc.TmdbApiKey;
+                var url = $"https://api.themoviedb.org/3/search/person?api_key={apiKey}&query={Uri.EscapeDataString(decodedQuery)}&include_adult=false";
+                var response = await Http.GetFromJsonAsync<TmdbSearchResponse>(url);
+                results = response?.Results ?? new();
+                foreach (var r in results)
+                {
+                    r.MediaType = "person";
+                }
+            }
+            else
+            {
+                var apiKey = WatchlistSvc.TmdbApiKey;
+                var url = $"https://api.themoviedb.org/3/search/multi?api_key={apiKey}&query={Uri.EscapeDataString(decodedQuery)}&include_adult=false";
+                var response = await Http.GetFromJsonAsync<TmdbSearchResponse>(url);
+                results = response?.Results?.Where(r => r.MediaType == "movie" || r.MediaType == "tv").ToList() ?? new();
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Search API Error: {ex.Message}");
+            results = new();
+        }
+        finally
+        {
+            isLoading = false;
+        }
+
+        if (!IsPersonSearch && results != null)
+        {
+            _ = FetchDirectorsAsync(results, cts.Token);
+        }
+    }
+
+    private async Task FetchDirectorsAsync(List<TmdbSearchResultItem> items, CancellationToken token)
+    {
+        foreach (var item in items.Where(r => r.MediaType == "movie" || r.MediaType == "tv"))
+        {
+            if (token.IsCancellationRequested) break;
+
+            var key = $"{item.MediaType}-{item.Id}";
+            if (directorsMap.ContainsKey(key)) continue;
+
+            try
+            {
+                var movie = await WatchlistSvc.GetTmdbDetailsByIdAsync(item.Id, item.MediaType);
+                if (movie != null)
+                {
+                    var directors = movie.Credits?.Crew?.Where(c => c.Job == "Director").Select(c => c.Name).ToList() ?? new();
+                    directorsMap[key] = directors.Any() ? string.Join(", ", directors) : "N/A";
+                    _directorRefreshCounter++;
+                    if (_directorRefreshCounter % 5 == 0) await InvokeAsync(StateHasChanged);
+                }
+            }
+            catch { }
+
+            try
+            {
+                await Task.Delay(100, token);
+            }
+            catch (OperationCanceledException)
+            {
+                break;
+            }
+        }
+
+        await InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose()
+    {
+        cts?.Cancel();
+        cts?.Dispose();
+        _holdRef?.Dispose();
+        WatchlistSvc.OnStateChanged -= StateHasChanged;
+    }
+
+    private async Task HandleStatusClick(TmdbSearchResultItem item, WatchlistStatus status)
+    {
+        var lib = FindLibraryItem(item);
+        if (lib == null)
+        {
+            var movie = await WatchlistSvc.GetTmdbDetailsByIdAsync(item.Id, item.MediaType);
+            if (movie != null && !string.IsNullOrEmpty(movie.ImdbId))
+            {
+                await WatchlistSvc.AddToWatchlistAsync(new WatchlistItem
+                {
+                    ImdbId = movie.ImdbId,
+                    Title = movie.Title,
+                    OriginalTitle = movie.OriginalTitle != movie.Title ? movie.OriginalTitle : null,
+                    TitleType = item.MediaType == "movie" ? "Movie" : "TV Series",
+                    Year = movie.ReleaseDate ?? "",
+                    ParsedYear = int.TryParse(movie.ReleaseDate?.Split('-')[0], out var y) ? y : 0,
+                    Genres = string.Join(", ", movie.GenreList.Select(g => g.Name)),
+                    Director = movie.Credits?.Crew?.Where(c => c.Job == "Director").Select(c => c.Name).FirstOrDefault(),
+                    Status = status,
+                    CurrentSeason = status == WatchlistStatus.Watching && item.MediaType == "tv" ? 1 : null,
+                    CurrentEpisode = status == WatchlistStatus.Watching && item.MediaType == "tv" ? 1 : null,
+                    PosterPath = movie.PosterPath
+                });
+            }
+        }
+        else
+        {
+            await WatchlistSvc.UpdateStatusAsync(lib, status);
+        }
+    }
+
+    private static string GetSearchResultYear(TmdbSearchResultItem item)
+        => item.DisplayDate.Length >= 4 ? item.DisplayDate[..4] : "";
+}
+
+<style>
+    .title-hover { transition: opacity 0.15s; }
+    .title-hover:hover { opacity: 0.6; }
+    .search-title { max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
+
+    /* Card list frame — transparent panel wrapping all cards */
+    .card-list-frame {
+        border: 1.5px solid rgba(0, 0, 0, 0.20);
+        border-radius: 12px;
+        background: transparent;
+        overflow: hidden;
+        padding: 0 12px;
+    }
+
+    .card-row {
+        padding: 10px 0;
+        border-bottom: 1.5px solid rgba(0, 0, 0, 0.20);
+    }
+    .card-row:last-child {
+        border-bottom: none;
+        padding-bottom: 10px;
+    }
+    .card-row:first-child {
+        padding-top: 10px;
+    }
+</style>

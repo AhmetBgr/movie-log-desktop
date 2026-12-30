@@ -1,0 +1,1028 @@
+@page "/library"
+@page "/library/{Tab}"
+@using MyPrivateWatchlist.Models
+@using MyPrivateWatchlist.Components
+@inject MyPrivateWatchlist.Services.WatchlistService WatchlistSvc
+@inject IJSRuntime JS
+@inject ReadyService Ready
+@inject NavigationManager NavManager
+@implements IDisposable
+
+<PageTitle>Library - @DisplayTabName</PageTitle>
+
+<div class="page-shell">
+    @if (!_isReady)
+    {
+        <div class="d-flex align-items-center justify-content-center h-100 py-5" style="min-height: 50vh;">
+            <div class="spinner-border text-secondary" role="status">
+                <span class="visually-hidden">Loading...</span>
+            </div>
+        </div>
+    }
+    else
+    {
+
+    <!-- ── Library Tab Bar (Discovery Style) ────────────────────────── -->
+    <div class="library-tabs-container">
+        <div class="discovery-tabs" role="tablist">
+            @foreach (var tab in _tabsList)
+            {
+                @if (tab.Id == "collections" && ActiveTab == "collections" && SelectedCollectionId != null)
+                {
+                    <!-- Inside a collection: show name, click to go back -->
+                    <button class="disc-tab active" data-tab="collections"
+                            title="Go back to collections"
+                            @onclick="() => { SelectedCollectionId = null; StateHasChanged(); }">
+                        <i class="bi @tab.Icon me-1"></i>
+                        @(SelectedCollection?.Name ?? "Collection")
+                        @if ((SelectedCollection?.MovieIds.Count ?? 0) > 0)
+                        {
+                            <span class="tab-badge-min ms-1">@(SelectedCollection?.MovieIds.Count ?? 0)</span>
+                        }
+                    </button>
+                }
+                else
+                {
+                    <button class="disc-tab @(ActiveTab == tab.Id ? "active" : "")" 
+                            data-tab="@tab.Id"
+                            @onclick="() => SetTab(tab.Id)">
+                        <i class="bi @tab.Icon me-1"></i>
+                        @tab.Label
+                        @if (tab.Count > 0)
+                        {
+                            <span class="tab-badge-min ms-1">@tab.Count</span>
+                        }
+                    </button>
+                }
+            }
+        </div>
+    </div>
+
+    @if (ActiveTab == "ready")
+    {
+        <ReadySection />
+    }
+    else
+    {
+    <!-- ── Unified Toolbar ────────────────────────────────────────── -->
+    <div class="toolbar-primary">
+        <div class="tb-search-wrap">
+            <i class="bi bi-search"></i>
+            <input type="text" class="tb-search-input" 
+                   placeholder="Quick search..." 
+                   value="@WatchlistSvc.SearchQuery" 
+                   @oninput="@((e) => { WatchlistSvc.SearchQuery = e.Value?.ToString() ?? ""; })" />
+            @if (!string.IsNullOrEmpty(WatchlistSvc.SearchQuery))
+            {
+                <i class="bi bi-x-circle-fill clear-btn" @onclick='() => { WatchlistSvc.SearchQuery = ""; }'></i>
+            }
+        </div>
+
+        @if (ActiveTab != "watching")
+        {
+            <button class="tb-btn @(showFilters ? "active" : "") position-relative" @onclick="ToggleFilters">
+                <i class="bi bi-funnel"></i>
+                <span class="tb-label">Filters</span>
+                @if (activeFilterCount > 0 && !showFilters)
+                {
+                    <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger"
+                          style="font-size:0.55rem;padding:2px 5px;min-width:16px;z-index:5;">@activeFilterCount</span>
+                }
+            </button>
+        }
+
+        <button class="tb-btn @(isEditing ? "active" : "")" @onclick="ToggleEdit">
+            <i class="bi @(isEditing ? "bi-check-lg" : "bi-pencil")"></i>
+            <span class="tb-label">@(isEditing ? "Done" : "Edit")</span>
+        </button>
+
+        <div class="tb-divider"></div>
+
+        <button class="tb-btn tb-btn-sort @(CurrentSortColumn == "Title" ? "sorted" : "")"
+                @onclick='() => ToggleSort("Title")'>
+            <i class="bi @(CurrentSortColumn == "Title" ? (CurrentSortDescending ? "bi-sort-alpha-up-alt" : "bi-sort-alpha-down") : "bi-sort-alpha-down")"></i>
+            <span class="tb-label">Title</span>
+        </button>
+        <button class="tb-btn tb-btn-sort @(CurrentSortColumn == "Year" ? "sorted" : "")"
+                @onclick='() => ToggleSort("Year")'>
+            <i class="bi @(CurrentSortColumn == "Year" ? (CurrentSortDescending ? "bi-sort-numeric-up-alt" : "bi-sort-numeric-down") : "bi-sort-numeric-down")"></i>
+            <span class="tb-label">Year</span>
+        </button>
+        
+        @if (ActiveTab == "watched" || (ActiveTab == "collections" && SelectedCollectionId != null))
+        {
+            <button class="tb-btn tb-btn-sort @(CurrentSortColumn == "Rating" ? "sorted" : "")"
+                    @onclick='() => ToggleSort("Rating")'>
+                <i class="bi bi-star"></i>
+                <span class="tb-label">Rating</span>
+            </button>
+        }
+
+        <button class="tb-btn tb-btn-sort @(CurrentSortColumn == "DateAdded" ? "sorted" : "")"
+                @onclick='() => ToggleSort("DateAdded")'>
+            <i class="bi bi-calendar-plus"></i>
+            <span class="tb-label">Added</span>
+        </button>
+
+        @if (ActiveTab == "watchlist" || ActiveTab == "watched")
+        {
+            <button class="tb-btn tb-btn-sort @(CurrentSortColumn == "Random" ? "sorted" : "")"
+                    @onclick='() => ToggleSort("Random")'
+                    title="@(ActiveTab == "watched" ? "Shuffle watched" : "Shuffle watchlist")">
+                <i class="bi bi-shuffle"></i>
+                <span class="tb-label">Random</span>
+            </button>
+        }
+
+        @if (ActiveTab == "collections" && SelectedCollectionId != null)
+        {
+            <button class="tb-btn tb-btn-sort @(CurrentSortColumn == "Order" ? "sorted" : "")"
+                    @onclick='() => ToggleSort("Order")'>
+                <i class="bi bi-list-ol"></i>
+                <span class="tb-label">List Order</span>
+            </button>
+        }
+
+        <div class="tb-divider"></div>
+
+        <button class="tb-btn @(!isCardView ? "active" : "")" @onclick="() => SetView(false)" title="Table view">
+            <i class="bi bi-list-ul"></i>
+        </button>
+        <button class="tb-btn @(isCardView ? "active" : "")" @onclick="() => SetView(true)" title="Card view">
+            <i class="bi bi-grid-3x2-gap"></i>
+        </button>
+    </div>
+
+    <!-- ── Bulk Action bar ────────────────────────────────────────── -->
+    @if (isEditing)
+    {
+        <div class="toolbar-actions @(_selectedIds.Count > 0 ? "has-selection" : "")">
+            <input type="checkbox" class="form-check-input shadow-none flex-shrink-0"
+                   style="width:17px;height:17px;cursor:pointer;margin-right:6px;"
+                   checked="@IsAllSelected" @onchange="ToggleSelectAll"
+                   title="Select all" />
+            @if (_selectedIds.Count > 0)
+            {
+                <span class="sel-badge">@_selectedIds.Count selected</span>
+                
+                @if (ActiveTab == "watching")
+                {
+                    <button class="tb-btn tb-btn-primary live" @onclick="BulkMoveToWatchlist">
+                        <i class="bi bi-list-nested"></i>
+                        <span class="tb-label">To Watchlist</span>
+                    </button>
+                    <button class="tb-btn tb-btn-success live" @onclick="BulkMarkWatched">
+                        <i class="bi bi-check-lg"></i>
+                        <span class="tb-label">Mark Watched</span>
+                    </button>
+                }
+
+                @if (ActiveTab != "collections")
+                {
+                    <details class="open-on-menu d-inline-block ms-1" open="@_isBulkCollectionMenuOpen" @ontoggle="() => _isBulkCollectionMenuOpen = !_isBulkCollectionMenuOpen">
+                        <summary class="tb-btn tb-btn-primary live open-on-trigger px-3" style="width: auto; height: auto; border-radius: 8px; list-style: none;">
+                            <i class="bi bi-folder-plus"></i>
+                            <span class="tb-label">Add to Collection</span>
+                        </summary>
+                        <div class="open-on-popover shadow-lg border-0 rounded-3 py-2">
+                             @foreach (var col in WatchlistSvc.Collections)
+                            {
+                                <button class="dropdown-item py-2 px-3" @onclick='async () => { await BulkAddToCollection(col.Id); _isBulkCollectionMenuOpen = false; }'>@col.Name</button>
+                            }
+                            @if (!WatchlistSvc.Collections.Any())
+                            {
+                                <span class="dropdown-item-text text-muted small py-2 px-3">No collections found.</span>
+                            }
+                            <hr class="dropdown-divider mx-2">
+                            <button class="dropdown-item py-2 px-3 fw-bold text-primary" @onclick='() => { showCreateCollection = true; _isBulkCollectionMenuOpen = false; }'> + New Collection</button>
+                        </div>
+                    </details>
+                }
+                else if (SelectedCollectionId != null)
+                {
+                    <button class="tb-btn tb-btn-danger live" @onclick="BulkRemoveFromCollection">
+                        <i class="bi bi-folder-minus"></i>
+                        <span class="tb-label">Remove from Selection</span>
+                    </button>
+                }
+                else if (ActiveTab == "watchlist")
+                {
+                    <button class="tb-btn tb-btn-success live" @onclick="BulkStartWatching">
+                        <i class="bi bi-play-fill"></i>
+                        <span class="tb-label">Start Watching</span>
+                    </button>
+                    <button class="tb-btn tb-btn-primary live" @onclick="BulkMarkWatched">
+                        <i class="bi bi-check-lg"></i>
+                        <span class="tb-label">Mark Watched</span>
+                    </button>
+                }
+                else if (ActiveTab == "watched")
+                {
+                    <button class="tb-btn tb-btn-primary live" @onclick="BulkMoveToWatchlist">
+                        <i class="bi bi-list-nested"></i>
+                        <span class="tb-label">To Watchlist</span>
+                    </button>
+                    <button class="tb-btn tb-btn-success live" @onclick="BulkWatchAgain">
+                        <i class="bi bi-play-fill"></i>
+                        <span class="tb-label">Watch Again</span>
+                    </button>
+                }
+
+                <button class="tb-btn tb-btn-danger live" @onclick="BulkRemove">
+                    <i class="bi bi-trash3-fill"></i>
+                    <span class="tb-label">Remove</span>
+                </button>
+            }
+            else
+            {
+                <span class="sel-hint"><i class="bi bi-check2-square me-1 opacity-50"></i>Select items for bulk actions</span>
+            }
+        </div>
+    }
+
+    <!-- ── Content area ───────────────────────────────────────────── -->
+    <div class="page-content" style="position:relative;">
+
+        @if (showSavedIndicator)
+        {
+            <div style="position:absolute;top:16px;left:50%;transform:translateX(-50%);z-index:2050;pointer-events:none;">
+                <span class="badge bg-success shadow rounded-pill px-3 py-2 animate-fade-out" style="font-size:0.72rem;">✓ Rating saved</span>
+            </div>
+        }
+
+        @if (showFilters && ActiveTab != "watching")
+        {
+            <div class="filter-panel-wrapper h-100" @onclick="@(() => SetFilterVisibility(false))">
+                <div @onclick:stopPropagation="true" class="d-flex h-100">
+                    <AdvancedFilterPanel Title="Filters"
+                                         AvailableGenres="@_availableGenres"
+                                         AvailableTypes="@_availableTypes"
+                                         ShowUserRatingFilter="@(ActiveTab == "watched")"
+                                         ShowTmdbRatingFilter="@(ActiveTab == "watchlist")"
+                                         OnClearFilters="ClearFilters"
+                                         OnClose="@(() => SetFilterVisibility(false))"
+                                         OnTouchStart="OnFilterTouchStart"
+                                         OnTouchEnd="OnFilterTouchEnd"
+                                         CurrentStatus="@CurrentTabStatus" />
+                </div>
+            </div>
+        }
+
+        <div class="content-scroll">
+            @{ var itemsList = CurrentItems.ToList(); }
+            @if (ActiveTab == "collections" && SelectedCollectionId == null)
+            {
+                <div class="collections-list-wrap">
+                    <div class="collections-list">
+                        @foreach (var col in WatchlistSvc.Collections)
+                        {
+                            <div @key="col.Id" class="cc-list-item border-bottom">
+                                <CollectionCard Collection="col"
+                                               OnClick="() => SelectCollection(col.Id)"
+                                               OnEdit="() => StartEditCollection(col)"
+                                               OnDelete="() => DeleteCollection(col.Id)" />
+                            </div>
+                        }
+                        <div class="add-collection-row" @onclick="() => showCreateCollection = true">
+                            <i class="bi bi-plus-circle me-2"></i>
+                            <span>Create new collection</span>
+                        </div>
+                    </div>
+                </div>
+            }
+            else if (!itemsList.Any() && !isEditing)
+            {
+                <div class="d-flex align-items-center justify-content-center h-100 py-5">
+                    <div class="text-center opacity-50 py-5">
+                        <i class="bi @(ActiveTab == "watching" ? "bi-play-circle" : ActiveTab == "watched" ? "bi-check2-all" : "bi-journal-text") fs-1 d-block mb-3"></i>
+                        <p class="fs-5">@(ActiveTab == "watching" ? "You are not watching anything." : ActiveTab == "watched" ? "Your history is empty." : "Your watchlist is empty.")</p>
+                    </div>
+                </div>
+            }
+            else
+            {
+                @if (!isCardView)
+                {
+                    <MovieGridTable Items="itemsList"
+                                   IsEditing="isEditing"
+                                   SelectedIds="_selectedIds"
+                                   OnToggleSelect="ToggleSelect"
+                                   OnItemClick="HandleRowClick"
+                                   ShowSummary="true"
+                                   TotalCount="itemsList.Count"
+                                   SortInfo="@SortInfoText"
+                                   CanReorder="@(ActiveTab == "collections" && SelectedCollectionId != null && CurrentSortColumn == "Order")"
+                                   GetRank="@(ActiveTab == "collections" && SelectedCollectionId != null && CurrentSortColumn == "Order" ? (item => SelectedCollection?.Items.FirstOrDefault(ci => ci.ImdbId == item.ImdbId)?.Order + 1 ?? 0) : null)"
+                                   OnMoveUp="@((id) => WatchlistSvc.MoveCollectionItemUpAsync(SelectedCollectionId!.Value, id))"
+                                   OnMoveDown="@((id) => WatchlistSvc.MoveCollectionItemDownAsync(SelectedCollectionId!.Value, id))"
+                                   OnRankChanged="@((args) => WatchlistSvc.SetCollectionItemRankAsync(SelectedCollectionId!.Value, args.Id, args.Rank))" />
+                }
+                else
+                {
+                    <div class="table-wrap table-wrap--wide p-2">
+                        @{
+
+                            var pagedItems = itemsList.Take(_currentPageSize).ToList();
+                        }
+                        <div class="card-list-frame">
+                        <div class="row row-cols-1 g-0">
+                            @foreach (var item in pagedItems)
+                            {
+                                var rank = (SelectedCollection != null && CurrentSortColumn == "Order") ? (SelectedCollection.Items.FirstOrDefault(ci => ci.ImdbId == item.ImdbId)?.Order + 1 ?? 0) : 0;
+                                <div class="col card-row" @key="item">
+                                    <MovieCard Item="item"
+                                               IsEditMode="@isEditing"
+                                               IsSelected="@_selectedIds.Contains(item.ImdbId)"
+                                               OnToggleSelect="@(() => ToggleSelect(item.ImdbId))"
+                                               ShowActionButtons="true"
+                                               ShowTracking="@(ActiveTab == "watching")"
+                                               ShowRating="@(ActiveTab == "watched")"
+                                               CanReorder="@(ActiveTab == "collections" && SelectedCollectionId != null && CurrentSortColumn == "Order")"
+                                               Rank="@rank"
+                                               OnMoveUp="@(() => WatchlistSvc.MoveCollectionItemUpAsync(SelectedCollectionId.Value, item.ImdbId))"
+                                               OnMoveDown="@(() => WatchlistSvc.MoveCollectionItemDownAsync(SelectedCollectionId.Value, item.ImdbId))"
+                                               OnRankChanged="@((r) => WatchlistSvc.SetCollectionItemRankAsync(SelectedCollectionId.Value, item.ImdbId, r))" />
+                                </div>
+                            }
+                        </div>
+                        </div>
+                        
+                        @if (itemsList.Count > _currentPageSize)
+                        {
+                            <div class="discovery-loadmore-wrap">
+                                <button class="btn btn-outline-secondary" @onclick="() => _currentPageSize += DefaultPageSize">
+                                    <i class="bi bi-plus-lg me-1"></i>Load 20 more
+                                </button>
+                            </div>
+                        }
+                    </div>
+                }
+            }
+        </div>
+
+    </div>
+    }
+    }
+</div>
+
+<CreateCollectionDialog Show="showCreateCollection" 
+                        OnCreated="HandleCollectionCreated" 
+                        OnCancel="() => showCreateCollection = false" />
+
+<CreateCollectionDialog Show="showEditCollection"
+                        Title="Rename Collection"
+                        OnCreated="HandleCollectionRenamed"
+                        OnCancel="() => { showEditCollection = false; _editingCollection = null; }" />
+
+@code {
+    [Parameter] public string? Tab { get; set; }
+
+    private string ActiveTab => (Tab?.ToLower() ?? "watchlist"); // Default changed to watchlist
+    private string DisplayTabName => ActiveTab switch { "watching" => "Watching", "watched" => "Watched", "watchlist" => "Watchlist", "ready" => "Ready", _ => "Library" };
+
+    private bool _isReady = false;
+    private bool isEditing = false;
+    private bool isCardView = false;
+    private bool showFilters = false;
+    private bool showSavedIndicator = false;
+    private bool _isBulkCollectionMenuOpen = false;
+    private HashSet<string> _selectedIds = new();
+    private DotNetObjectReference<Library>? _holdRef;
+    private string? _lastTab;
+    private bool _redirectedFromEmptyTab;
+    private double _touchStartX;
+    private double _touchEndX;
+
+    public class TabInfo
+    {
+        public string Id { get; set; } = "";
+        public string Label { get; set; } = "";
+        public string Icon { get; set; } = "";
+        public int Count { get; set; }
+    }
+
+    private List<TabInfo> _tabsList = new();
+
+    private void RefreshLocalCaches(bool forceHeavy = false)
+    {
+        _tabsList = new()
+        {
+            new TabInfo { Id = "watchlist", Label = "Watchlist", Icon = "bi-list-nested", Count = WatchlistSvc.FilteredItems.Count() },
+            new TabInfo { Id = "watched", Label = "Watched", Icon = "bi-check2-all", Count = WatchlistSvc.WatchedItems.Count() },
+            new TabInfo { Id = "watching", Label = "Watching", Icon = "bi-play-circle-fill", Count = WatchlistSvc.WatchingItems.Count() },
+            new TabInfo { Id = "collections", Label = "Collections", Icon = "bi-folder-fill", Count = WatchlistSvc.Collections.Count },
+            new TabInfo { Id = "ready", Label = "Ready", Icon = "bi-hdd-fill", Count = Ready.Titles.Count }
+        };
+
+        if (forceHeavy || showFilters)
+        {
+            var status = CurrentTabStatus;
+            var relevantItems = WatchlistSvc.Items.Where(m => m.Status == status).ToList();
+
+            _availableGenres = relevantItems
+                .SelectMany(m => m.GenresList)
+                .Distinct().OrderBy(g => g).ToList();
+
+            _availableTypes = relevantItems
+                .Select(m => m.TitleType)
+                .Where(t => !string.IsNullOrEmpty(t))
+                .Distinct().OrderBy(t => t).ToList();
+        }
+    }
+
+    private Guid? SelectedCollectionId { get; set; }
+    private CustomCollection? SelectedCollection => WatchlistSvc.Collections.FirstOrDefault(c => c.Id == SelectedCollectionId);
+    private bool showCreateCollection = false;
+    private bool showEditCollection = false;
+    private CustomCollection? _editingCollection = null;
+
+    private WatchlistStatus CurrentTabStatus => ActiveTab switch {
+        "watching" => WatchlistStatus.Watching,
+        "watched" => WatchlistStatus.Watched,
+        _ => WatchlistStatus.Pending
+    };
+
+    private IEnumerable<WatchlistItem> CurrentItems {
+        get {
+            if (ActiveTab == "collections")
+            {
+                if (SelectedCollectionId == null) return Enumerable.Empty<WatchlistItem>();
+                var col = SelectedCollection;
+                if (col == null) return Enumerable.Empty<WatchlistItem>();
+                
+                var items = WatchlistSvc.Items.Where(i => col.MovieIds.Contains(i.ImdbId));
+                
+                // Still apply core filters if any (search, title etc)
+                if (!string.IsNullOrEmpty(WatchlistSvc.SearchQuery))
+                    items = items.Where(i => i.Title.Contains(WatchlistSvc.SearchQuery, StringComparison.OrdinalIgnoreCase));
+                
+                // Handle Sorting within collection
+                if (CurrentSortColumn == "Order")
+                {
+                    items = CurrentSortDescending 
+                        ? items.OrderByDescending(i => col.Items.FirstOrDefault(ci => ci.ImdbId == i.ImdbId)?.Order ?? 0)
+                        : items.OrderBy(i => col.Items.FirstOrDefault(ci => ci.ImdbId == i.ImdbId)?.Order ?? 0);
+                }
+                else
+                {
+                    items = CurrentSortColumn switch
+                    {
+                        "Rating" => CurrentSortDescending ? items.OrderByDescending(m => m.Rating20 ?? 0) : items.OrderBy(m => m.Rating20 ?? 0),
+                        "Year" => CurrentSortDescending ? items.OrderByDescending(m => m.ParsedYear) : items.OrderBy(m => m.ParsedYear),
+                        "DateAdded" => CurrentSortDescending ? items.OrderByDescending(m => m.DateAdded) : items.OrderBy(m => m.DateAdded),
+                        _ => CurrentSortDescending ? items.OrderByDescending(m => m.Title) : items.OrderBy(m => m.Title)
+                    };
+                }
+                
+                return items;
+            }
+            return ActiveTab switch {
+                "watching" => WatchlistSvc.WatchingItems,
+                "watched" => WatchlistSvc.WatchedItems,
+                _ => WatchlistSvc.FilteredItems
+            };
+        }
+    }
+
+    private int CurrentItemCount => CurrentItems.Count();
+
+    private string CurrentSortColumn => ActiveTab switch {
+        "watching" => WatchlistSvc.WatchingSortColumn,
+        "watched" => WatchlistSvc.WatchedSortColumn,
+        _ => WatchlistSvc.SortColumn
+    };
+
+    private bool CurrentSortDescending => ActiveTab switch {
+        "watching" => WatchlistSvc.WatchingSortDescending,
+        "watched" => WatchlistSvc.WatchedSortDescending,
+        _ => WatchlistSvc.SortDescending
+    };
+
+    private List<string> _availableGenres = new();
+    private List<string> _availableTypes = new();
+
+    private string SortInfoText => $"{CurrentSortColumn} {(CurrentSortDescending ? "(Desc)" : "(Asc)")}";
+
+    private int activeFilterCount
+    {
+        get
+        {
+            int count = (!string.IsNullOrEmpty(WatchlistSvc.SearchQuery) ? 1 : 0)
+                + (WatchlistSvc.SelectedType != "All" ? 1 : 0)
+                + (!string.IsNullOrEmpty(WatchlistSvc.AdvancedFilter.TitleSearch) ? 1 : 0)
+                + (WatchlistSvc.AdvancedFilter.MinYear.HasValue ? 1 : 0)
+                + (WatchlistSvc.AdvancedFilter.MaxYear.HasValue ? 1 : 0)
+                + (WatchlistSvc.AdvancedFilter.IncludedGenres.Count + WatchlistSvc.AdvancedFilter.ExcludedGenres.Count > 0 ? 1 : 0)
+                + (WatchlistSvc.AdvancedFilter.IncludedTypes.Count + WatchlistSvc.AdvancedFilter.ExcludedTypes.Count > 0 ? 1 : 0);
+            return count;
+        }
+    }
+
+    private int _currentPageSize = 20;
+    private const int DefaultPageSize = 20;
+    private string _lastSearchQuery = "";
+    private string _lastSelectedType = "All";
+    private int _lastActiveFilterCount = 0;
+
+    private bool IsAllSelected => CurrentItemCount > 0 && CurrentItems.All(i => _selectedIds.Contains(i.ImdbId));
+
+    protected override void OnInitialized()
+    {
+        WatchlistSvc.OnStateChanged += HandleStateChanged;
+        Ready.OnChanged += HandleReadyChanged;
+        _ = Ready.EnsureStartedAsync();
+    }
+
+    private void HandleReadyChanged() { RefreshLocalCaches(false); StateHasChanged(); }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        WatchlistSvc.ActiveTab = ActiveTab;
+        
+        isEditing = false;
+        _selectedIds.Clear();
+        if (Tab == _lastTab && Tab == "collections")
+        {
+            // Only reset if clicking the same tab we are already on
+            SelectedCollectionId = null;
+        }
+        _lastTab = Tab;
+
+        if (string.IsNullOrEmpty(Tab))
+        {
+            _isReady = false;
+            if (!_redirectedFromEmptyTab)
+            {
+                _redirectedFromEmptyTab = true;
+                try
+                {
+                    var savedTab = await JS.InvokeAsync<string?>("sessionStorage.getItem", "last_library_tab");
+                    if (!string.IsNullOrEmpty(savedTab) && new[] { "watching", "watched", "watchlist", "collections", "ready" }.Contains(savedTab))
+                    {
+                        NavManager.NavigateTo($"library/{savedTab}", replace: true);
+                    }
+                    else
+                    {
+                        NavManager.NavigateTo("library/watchlist", replace: true);
+                    }
+                }
+                catch
+                {
+                    NavManager.NavigateTo("library/watchlist", replace: true);
+                }
+            }
+
+            return;
+        }
+        else
+        {
+            _currentPageSize = DefaultPageSize;
+            _isReady = true;
+            _redirectedFromEmptyTab = false;
+            if (!new[] { "watching", "watched", "watchlist", "collections", "ready" }.Contains(ActiveTab))
+            {
+                NavManager.NavigateTo("library/watchlist", false);
+            }
+            else
+            {
+                await RestoreViewPreference(false);
+                await RestoreFilterPreference(false);
+                await RestoreSortPreference(false);
+                RefreshLocalCaches(false);
+            }
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            try { _holdRef = DotNetObjectReference.Create(this); await JS.InvokeVoidAsync("holdSelect.init", _holdRef); } catch {}
+        }
+
+        if (_isReady && new[] { "watching", "watched", "watchlist", "collections", "ready" }.Contains(ActiveTab))
+        {
+            try { _ = JS.InvokeVoidAsync("sessionStorage.setItem", "last_library_tab", ActiveTab); } catch { }
+        }
+    }
+
+    private async Task RestoreViewPreference(bool updateUI = true)
+    {
+        try
+        {
+            var key = $"{ActiveTab}_view";
+            var savedView = await JS.InvokeAsync<string?>("sessionStorage.getItem", key);
+            if (!string.IsNullOrEmpty(savedView)) 
+            { 
+                isCardView = savedView == "card"; 
+                if (updateUI) StateHasChanged(); 
+            }
+        }
+        catch { }
+    }
+
+    private async Task RestoreFilterPreference(bool updateUI = true)
+    {
+        try
+        {
+            var key = $"{ActiveTab}_filter";
+            var savedFilter = await JS.InvokeAsync<string?>("sessionStorage.getItem", key);
+            if (!string.IsNullOrEmpty(savedFilter)) 
+            { 
+                showFilters = savedFilter == "true"; 
+                if (updateUI) StateHasChanged(); 
+            }
+            else
+            {
+                showFilters = false;
+                if (updateUI) StateHasChanged();
+            }
+        }
+        catch { }
+    }
+
+    private async Task RestoreSortPreference(bool updateUI = true)
+    {
+        try
+        {
+            var colKey = $"{ActiveTab}_sortcol";
+            var descKey = $"{ActiveTab}_sortdesc";
+            var seedKey = $"{ActiveTab}_sortseed";
+
+            var savedCol = await JS.InvokeAsync<string?>("sessionStorage.getItem", colKey);
+            var savedDesc = await JS.InvokeAsync<string?>("sessionStorage.getItem", descKey);
+            var savedSeed = await JS.InvokeAsync<string?>("sessionStorage.getItem", seedKey);
+
+            if (!string.IsNullOrWhiteSpace(savedCol))
+            {
+                if (ActiveTab == "watching") WatchlistSvc.WatchingSortColumn = savedCol;
+                else if (ActiveTab == "watched") WatchlistSvc.WatchedSortColumn = savedCol;
+                else WatchlistSvc.SortColumn = savedCol;
+            }
+
+            if (!string.IsNullOrWhiteSpace(savedDesc) && bool.TryParse(savedDesc, out var desc))
+            {
+                if (ActiveTab == "watching") WatchlistSvc.WatchingSortDescending = desc;
+                else if (ActiveTab == "watched") WatchlistSvc.WatchedSortDescending = desc;
+                else WatchlistSvc.SortDescending = desc;
+            }
+
+            if ((ActiveTab == "watchlist" || ActiveTab == "watched") && !string.IsNullOrWhiteSpace(savedSeed) && int.TryParse(savedSeed, out var seed))
+            {
+                WatchlistSvc.CurrentFilters.RandomSeed = seed;
+            }
+
+            if (updateUI) StateHasChanged();
+        }
+        catch { }
+    }
+
+    private void PersistSortPreference()
+    {
+        try
+        {
+            _ = JS.InvokeVoidAsync("sessionStorage.setItem", $"{ActiveTab}_sortcol", CurrentSortColumn);
+            _ = JS.InvokeVoidAsync("sessionStorage.setItem", $"{ActiveTab}_sortdesc", CurrentSortDescending.ToString().ToLower());
+            if ((ActiveTab == "watchlist" || ActiveTab == "watched") && CurrentSortColumn == "Random")
+            {
+                _ = JS.InvokeVoidAsync("sessionStorage.setItem", $"{ActiveTab}_sortseed", WatchlistSvc.CurrentFilters.RandomSeed.ToString());
+            }
+        }
+        catch { }
+    }
+
+    private void SetTab(string tabId)
+    {
+        _currentPageSize = DefaultPageSize;
+        NavManager.NavigateTo($"library/{tabId}");
+    }
+
+    private void SetView(bool card)
+    {
+        isCardView = card;
+        _ = JS.InvokeVoidAsync("sessionStorage.setItem", $"{ActiveTab}_view", card ? "card" : "table");
+    }
+
+    private void ToggleEdit() { isEditing = !isEditing; if (!isEditing) _selectedIds.Clear(); }
+
+    private void SetFilterVisibility(bool visible)
+    {
+        showFilters = visible;
+        if (visible) RefreshLocalCaches(true); 
+        _ = JS.InvokeVoidAsync("sessionStorage.setItem", $"{ActiveTab}_filter", visible.ToString().ToLower());
+    }
+
+    private void ToggleFilters() => SetFilterVisibility(!showFilters);
+
+    private void ToggleSort(string col)
+    {
+        if (ActiveTab == "watching") WatchlistSvc.ToggleWatchingSort(col);
+        else if (ActiveTab == "watched") WatchlistSvc.ToggleWatchedSort(col);
+        else WatchlistSvc.ToggleSort(col);
+        PersistSortPreference();
+    }
+
+    private void ToggleSelect(string id) { if (!_selectedIds.Remove(id)) _selectedIds.Add(id); }
+    private void ToggleSelectAll() { if (IsAllSelected) _selectedIds.Clear(); else _selectedIds = CurrentItems.Select(i => i.ImdbId).ToHashSet(); }
+
+    private void HandleRowClick(WatchlistItem item)
+    {
+        if (isEditing) ToggleSelect(item.ImdbId);
+        else _ = WatchlistSvc.ShowDetailsAsync(item);
+    }
+
+    [JSInvokable]
+    public void OnHoldSelect(string imdbId)
+    {
+        if (!isEditing) isEditing = true;
+        _selectedIds.Add(imdbId);
+        StateHasChanged();
+    }
+
+    private void ClearFilters()
+    {
+        _currentPageSize = DefaultPageSize;
+        WatchlistSvc.SearchQuery = ""; WatchlistSvc.SelectedType = "All"; WatchlistSvc.SelectedGenre = "All";
+        WatchlistSvc.StartYear = ""; WatchlistSvc.EndYear = "";
+        WatchlistSvc.FilterMinRating20 = 0; WatchlistSvc.FilterMaxRating20 = 100;
+        WatchlistSvc.FilterMinVote = 0; WatchlistSvc.FilterMaxVote = 10;
+        WatchlistSvc.AdvancedFilter = new AdvancedFilterState { IsActive = true };
+    }
+
+    private void OnFilterTouchStart(TouchEventArgs e) => _touchStartX = e.Touches[0].ClientX;
+    private void OnFilterTouchEnd(TouchEventArgs e)
+    {
+        _touchEndX = e.ChangedTouches[0].ClientX;
+        if (_touchStartX - _touchEndX > 50) SetFilterVisibility(false);
+    }
+
+    private async Task BulkMoveToWatchlist() { foreach (var i in CurrentItems.Where(i => _selectedIds.Contains(i.ImdbId)).ToList()) await WatchlistSvc.UpdateStatusAsync(i, WatchlistStatus.Pending); _selectedIds.Clear(); }
+    private async Task BulkMarkWatched() { foreach (var i in CurrentItems.Where(i => _selectedIds.Contains(i.ImdbId)).ToList()) await WatchlistSvc.UpdateStatusAsync(i, WatchlistStatus.Watched); _selectedIds.Clear(); }
+    private async Task BulkStartWatching() { foreach (var i in CurrentItems.Where(i => _selectedIds.Contains(i.ImdbId)).ToList()) await WatchlistSvc.UpdateStatusAsync(i, WatchlistStatus.Watching); _selectedIds.Clear(); }
+    private async Task BulkWatchAgain() { foreach (var i in CurrentItems.Where(i => _selectedIds.Contains(i.ImdbId)).ToList()) await WatchlistSvc.UpdateStatusAsync(i, WatchlistStatus.Watching); _selectedIds.Clear(); }
+    private async Task BulkRemove() { foreach (var i in CurrentItems.Where(i => _selectedIds.Contains(i.ImdbId)).ToList()) await WatchlistSvc.RemoveFromWatchlistAsync(i); _selectedIds.Clear(); }
+    private async Task BulkRemoveFromCollection() { if (SelectedCollectionId != null) { foreach (var id in _selectedIds.ToList()) await WatchlistSvc.RemoveMovieFromCollectionAsync(SelectedCollectionId.Value, id); _selectedIds.Clear(); isEditing = false; } }
+
+    private void SelectCollection(Guid id) { SelectedCollectionId = id; StateHasChanged(); }
+    private async Task DeleteCollection(Guid id) { if (await JS.InvokeAsync<bool>("confirm", "Are you sure you want to delete this collection?")) await WatchlistSvc.DeleteCollectionAsync(id); }
+    private async Task HandleCollectionCreated(string name) { showCreateCollection = false; await WatchlistSvc.CreateCollectionAsync(name); }
+    private async Task BulkAddToCollection(Guid colId) { await WatchlistSvc.BulkAddMoviesToCollectionAsync(colId, _selectedIds.ToList()); _selectedIds.Clear(); isEditing = false; }
+
+    private void StartEditCollection(CustomCollection col)
+    {
+        _editingCollection = col;
+        showEditCollection = true;
+    }
+
+    private async Task HandleCollectionRenamed(string newName)
+    {
+        if (_editingCollection != null && !string.IsNullOrWhiteSpace(newName))
+        {
+            await WatchlistSvc.RenameCollectionAsync(_editingCollection.Id, newName);
+        }
+        showEditCollection = false;
+        _editingCollection = null;
+    }
+
+
+
+    public void Dispose() { WatchlistSvc.OnStateChanged -= HandleStateChanged; Ready.OnChanged -= HandleReadyChanged; _holdRef?.Dispose(); }
+    private void HandleStateChanged() 
+    { 
+        RefreshLocalCaches(false); 
+        if (_lastSearchQuery != WatchlistSvc.SearchQuery || 
+            _lastSelectedType != WatchlistSvc.SelectedType ||
+            _lastActiveFilterCount != activeFilterCount)
+        {
+            _currentPageSize = DefaultPageSize;
+            _lastSearchQuery = WatchlistSvc.SearchQuery ?? "";
+            _lastSelectedType = WatchlistSvc.SelectedType ?? "All";
+            _lastActiveFilterCount = activeFilterCount;
+        }
+
+        _selectedIds.IntersectWith(CurrentItems.Select(i => i.ImdbId).ToHashSet()); 
+        StateHasChanged(); 
+    }
+}
+
+<style>
+    /* Card list frame — transparent panel wrapping all cards */
+    .card-list-frame {
+        border: 1.5px solid rgba(0, 0, 0, 0.20);
+        border-radius: 12px;
+        background: transparent;
+        overflow: hidden;
+        padding: 0 12px;
+    }
+
+    .card-row {
+        padding: 10px 0;
+        border-bottom: 1.5px solid rgba(0, 0, 0, 0.20);
+    }
+    .card-row:last-child {
+        border-bottom: none;
+        padding-bottom: 10px;
+    }
+    .card-row:first-child {
+        padding-top: 10px;
+    }
+
+    /* Discovery Style Tabs */
+    .discovery-tabs {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        padding: 8px 10px;
+        background: #fff;
+        overflow-x: auto;
+        white-space: nowrap;
+        scrollbar-width: none;
+    }
+    .discovery-tabs::-webkit-scrollbar { display: none; }
+
+    .disc-tab {
+        border: none;
+        border-radius: 999px;
+        padding: 6px 14px;
+        background: #f5f6fa;
+        color: #555;
+        font-size: 0.82rem;
+        font-weight: 600;
+        transition: background 0.15s, color 0.15s;
+    }
+    .disc-tab:hover { background: #eceff4; color: #111; }
+    /* Color Coding for Active Tabs */
+    .disc-tab.active[data-tab="watchlist"] { 
+        background: #64748b; 
+        color: #fff; 
+        box-shadow: 0 4px 12px rgba(100, 116, 139, 0.2);
+    }
+    .disc-tab.active[data-tab="watched"] { 
+        background: #6366f1; 
+        color: #fff; 
+        box-shadow: 0 4px 12px rgba(99, 102, 241, 0.2);
+    }
+    .disc-tab.active[data-tab="watching"] { 
+        background: #10b981; 
+        color: #fff; 
+        box-shadow: 0 4px 12px rgba(16, 185, 129, 0.2);
+    }
+
+    .tab-badge-min {
+        background: rgba(0,0,0,0.08);
+        padding: 1px 6px;
+        border-radius: 6px;
+        font-size: 0.7rem;
+    }
+    .disc-tab.active .tab-badge-min { background: rgba(255,255,255,0.2); }
+
+    .library-tabs-container {
+        position: sticky;
+        top: 0;
+        z-index: 100;
+        background: #fff;
+        border-bottom: 1px solid #e8eaed;
+    }
+
+    .collections-list-wrap {
+        display: flex;
+        justify-content: center;
+        padding: 16px;
+    }
+    .collections-list {
+        width: 100%;
+        max-width: 640px;
+    }
+    .cc-list-item:last-of-type {
+        border-bottom: none !important;
+    }
+    .add-collection-row {
+        display: flex;
+        align-items: center;
+        padding: 14px 6px;
+        font-size: 0.88rem;
+        font-weight: 600;
+        color: #6366f1;
+        cursor: pointer;
+        border-radius: 8px;
+        transition: background 0.15s;
+        margin-top: 4px;
+    }
+    .add-collection-row:hover {
+        background: #f5f5ff;
+    }
+    .add-collection-row i { font-size: 1.1rem; }
+
+    @@media (max-width: 600px) {
+        .collections-list-wrap { padding: 8px 12px; }
+    }
+
+    .disc-tab.active[data-tab="ready"] {
+        background: #0ea5e9;
+        color: #fff;
+        box-shadow: 0 4px 12px rgba(14, 165, 233, 0.2);
+    }
+    .disc-tab.active[data-tab="collections"] { 
+        background: #f59e0b; 
+        color: #fff; 
+        box-shadow: 0 4px 12px rgba(245, 158, 11, 0.2);
+    }
+
+    .discovery-loadmore-wrap {
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        padding: 14px 10px 18px;
+    }
+
+    .content-scroll { flex: 1; overflow-y: auto; overflow-x: hidden; }
+
+    .filter-panel-wrapper { 
+        display: flex; 
+        z-index: 100; 
+    }
+
+    @@media (max-width: 650px) {
+        .discovery-tabs { justify-content: flex-start; }
+        .filter-panel-wrapper {
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(16, 27, 75, 0.4);
+            backdrop-filter: blur(4px);
+            z-index: 2000;
+        }
+    }
+    
+    .animate-fade-out {
+        animation: fadeOut 1.5s forwards;
+    }
+    @@keyframes fadeOut {
+        0% { opacity: 0; transform: translateY(10px); }
+        20% { opacity: 1; transform: translateY(0); }
+        80% { opacity: 1; }
+        100% { opacity: 0; transform: translateY(-10px); }
+    }
+    .tb-search-wrap {
+        position: relative;
+        display: flex;
+        align-items: center;
+        background: #f1f3f4;
+        border-radius: 10px;
+        padding: 0 12px;
+        margin-right: 8px;
+        flex: 1;
+        max-width: 260px;
+        height: 27px;
+        transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+        border: 1px solid transparent;
+    }
+    .tb-search-wrap:focus-within {
+        background: #fff;
+        border-color: #6366f1;
+        box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.1);
+        max-width: 320px;
+    }
+    .tb-search-wrap i:not(.clear-btn) {
+        color: #5f6368;
+        font-size: 0.85rem;
+    }
+    .tb-search-input {
+        background: transparent;
+        border: none;
+        outline: none;
+        padding: 4px 8px;
+        font-size: 0.85rem;
+        width: 100%;
+        color: #202124;
+        font-weight: 500;
+    }
+    .tb-search-input::placeholder {
+        color: #80868b;
+        font-weight: 400;
+    }
+    .tb-search-wrap .clear-btn {
+        cursor: pointer;
+        opacity: 0.5;
+        font-size: 0.9rem;
+        transition: all 0.2s;
+    }
+    .tb-search-wrap .clear-btn:hover { 
+        opacity: 1; 
+        color: #ef4444; 
+        transform: scale(1.1);
+    }
+
+    @@media (max-width: 767px) {
+        .tb-search-wrap {
+            max-width: 140px;
+            margin-right: 4px;
+        }
+        .tb-search-wrap:focus-within {
+            max-width: 180px;
+        }
+        .tb-search-input {
+            font-size: 0.8rem;
+        }
+    }
+</style>

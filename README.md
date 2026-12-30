@@ -1,1 +1,19 @@
-# movie-log-desktop
+# Movie Log Desktop
+
+Windows version of [Movie Log](https://github.com/AhmetBgr/movie-log). Same pages and code, running in a WPF window
+(Blazor Hybrid) instead of a browser, plus **Library > Ready**: the movies and shows you have as files.
+
+- Run: `publish\MovieLog.exe` (needs the .NET 10 Desktop Runtime and WebView2)
+- Build and restart: `Update.bat` (or `dotnet publish -c Release -o publish`)
+- Your data: `%LocalAppData%\MovieLog\data`, one file per key. Errors go to `error.log` next to it.
+
+## Moving from the web version
+
+Web app: Data Hub > *Export whole save file*. Desktop app: Data Hub > import that file.
+
+## Ready
+
+- `Ready/MediaNameParser.cs` reads title, year and episode from file and folder names.
+- `Ready/ReadyService.cs` scans and watches the folders and matches titles on TMDB.
+- `Ready/PlaybackTracker.cs` asks PotPlayer for the current file and position every 2 seconds while the app is open.
+- Folders, matches and progress stay on this PC: they are not in backups or Gist/Supabase sync.

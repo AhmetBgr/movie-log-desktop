@@ -1,0 +1,9 @@
+@page "/watched"
+@inject NavigationManager NavManager
+
+@code {
+    protected override void OnInitialized()
+    {
+        NavManager.NavigateTo("library/watched", true);
+    }
+}

@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Movie Log</title>
+    <base href="/" />
+    <link rel="stylesheet" href="lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
+    <link rel="stylesheet" href="css/app.css" />
+    <link rel="icon" type="image/png" href="favicon.png" />
+    <link href="MovieLog.styles.css" rel="stylesheet" />
+    <link rel="apple-touch-icon" sizes="512x512" href="icon-512.png" />
+    <link rel="apple-touch-icon" sizes="192x192" href="icon-192.png" />
+    <!-- Styles for the poster hover preview (script below). Kept here, not in app.css: the service worker
+         serves index.html network-first but app.css from its cache, so after a deploy the new script
+         would otherwise run against the old stylesheet until the new worker takes over. -->
+    <style>
+        .poster-hover-preview {
+            position: fixed;
+            z-index: 2500; /* above the side panel (2000), below the image lightbox (3000) */
+            pointer-events: none;
+            border-radius: 10px;
+            overflow: hidden;
+            background: #111;
+            box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.08);
+            opacity: 0;
+            visibility: hidden;
+            transform: scale(0.96);
+            transition: opacity 0.14s ease, transform 0.14s ease, visibility 0s linear 0.14s;
+        }
+        .poster-hover-preview.show {
+            opacity: 1;
+            visibility: visible;
+            transform: scale(1);
+            transition: opacity 0.14s ease, transform 0.14s ease;
+        }
+        .poster-hover-preview img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            display: block;
+        }
+        /* Gallery button on large poster tiles (PosterGalleryButton): same look as the one on MovieCard.
+           The tile reveals it with the .poster-gallery-host class. */
+        .poster-gallery-host .poster-gallery-btn {
+            position: absolute; top: 4px; right: 4px; z-index: 3;
+            width: 22px; height: 22px; padding: 0;
+            border: 0; border-radius: 6px;
+            background: rgba(15, 18, 25, 0.72); color: #fff;
+            display: inline-flex; align-items: center; justify-content: center;
+            font-size: 0.72rem; line-height: 1; cursor: pointer;
+            opacity: 0;
+            transition: opacity 0.15s ease, background 0.15s ease;
+        }
+        .poster-gallery-host:hover .poster-gallery-btn,
+        .poster-gallery-host .poster-gallery-btn:focus-visible,
+        .poster-gallery-host .poster-gallery-btn.is-loading { opacity: 1; }
+        .poster-gallery-host .poster-gallery-btn:hover { background: #f97316; }
+        .poster-gallery-host .poster-gallery-spinner { width: 11px; height: 11px; border-width: 2px; }
+        /* Touch devices have no hover, so keep the button visible there */
+        @media (hover: none) {
+            .poster-gallery-host .poster-gallery-btn { opacity: 0.85; }
+        }
+    </style>
+</head>
+
+<body>
+    <script>
+        // Links a browser would open in a new tab: other sites go to the default browser (WebView does that),
+        // pages of this app open in a new app window (see AppWindow.cs).
+        (function () {
+            function openWindow(url) {
+                window.chrome.webview.postMessage("movielog:open:" + url.pathname + url.search + url.hash);
+            }
+            var nativeOpen = window.open;
+            window.open = function (href) {
+                var url = new URL(href, document.baseURI);
+                if (url.origin !== location.origin) return nativeOpen.apply(window, arguments);
+                openWindow(url);
+                return null;
+            };
+            function onClick(e) {
+                var link = e.target && e.target.closest ? e.target.closest("a[href]") : null;
+                if (!link || link.hasAttribute("download")) return;
+                var newTab = e.button === 1 || (e.button === 0 && (e.ctrlKey || e.shiftKey || link.target === "_blank"));
+                var url = new URL(link.href);
+                if (!newTab || url.origin !== location.origin) return;
+                e.preventDefault();
+                openWindow(url);
+            }
+            document.addEventListener("click", onClick, true);
+            document.addEventListener("auxclick", onClick, true);
+        })();
+        window.uiHelpers = {
+            isDesktop: function () {
+                return window.innerWidth >= 768;
+            },
+            isMobile: function () {
+                return window.innerWidth < 768;
+            },
+            historyBack: function () {
+                history.back();
+            },
+            confirm: function (msg) {
+                return window.confirm(msg);
+            },
+            downloadFile: function (filename, content, mimeType) {
+                var inferredMime = mimeType;
+                if (!inferredMime) {
+                    if (filename && filename.toLowerCase().endsWith('.csv')) {
+                        inferredMime = 'text/csv;charset=utf-8';
+                    } else if (filename && filename.toLowerCase().endsWith('.json')) {
+                        inferredMime = 'application/json';
+                    } else {
+                        inferredMime = 'text/plain;charset=utf-8';
+                    }
+                }
+                var blob = new Blob([content], { type: inferredMime });
+                var url = URL.createObjectURL(blob);
+                var a = document.createElement('a');
+                a.href = url;
+                a.download = filename;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+            }
+        };
+        window.openOnMenu = {
+            _initialized: false,
+            init: function () {
+                if (this._initialized) return;
+                this._initialized = true;
+                var self = this;
+
+                document.addEventListener("click", function (e) {
+                    document.querySelectorAll("details.open-on-menu[open]").forEach(function (menu) {
+                        if (!menu.contains(e.target)) {
+                            menu.removeAttribute("open");
+                        }
+                    });
+                }, true);
+
+                document.addEventListener("toggle", function (e) {
+                    var menu = e.target;
+                    if (!menu || !menu.matches || !menu.matches("details.open-on-menu")) return;
+                    var popover = menu.querySelector(".open-on-popover");
+                    if (menu.open) {
+                        if (popover) {
+                            popover.removeAttribute("data-positioned");
+                        }
+                        requestAnimationFrame(function () { self.position(menu); });
+                    }
+                    else if (popover) {
+                        popover.removeAttribute("data-positioned");
+                    }
+                }, true);
+
+                window.addEventListener("resize", function () {
+                    self.closeAll();
+                });
+
+                document.addEventListener("scroll", function () {
+                    self.closeAll();
+                }, true);
+            },
+            closeClosest: function (el) {
+                if (!el || !el.closest) return;
+                var menu = el.closest("details.open-on-menu");
+                if (menu) {
+                    menu.removeAttribute("open");
+                }
+            },
+            closeAll: function () {
+                document.querySelectorAll("details.open-on-menu[open]").forEach(function (menu) {
+                    menu.removeAttribute("open");
+                });
+            },
+            position: function (menu) {
+                if (!menu) return;
+                var trigger = menu.querySelector(".open-on-trigger");
+                var popover = menu.querySelector(".open-on-popover");
+                if (!trigger || !popover) return;
+
+                popover.style.left = "0px";
+                popover.style.top = "0px";
+
+                var rect = trigger.getBoundingClientRect();
+                var popRect = popover.getBoundingClientRect();
+                var gutter = 8;
+                var left = Math.min(Math.max(gutter, rect.right - popRect.width), window.innerWidth - popRect.width - gutter);
+                var top = rect.bottom + 6;
+
+                if (top + popRect.height > window.innerHeight - gutter) {
+                    top = Math.max(gutter, rect.top - popRect.height - 6);
+                }
+
+                // Check for transformed parent (like SidePanel)
+                var parent = menu.parentElement;
+                while (parent && parent !== document.body) {
+                    var style = window.getComputedStyle(parent);
+                    if (style.transform !== "none" || style.perspective !== "none" || style.filter !== "none") {
+                        var pRect = parent.getBoundingClientRect();
+                        left -= pRect.left;
+                        top -= pRect.top;
+                        break;
+                    }
+                    parent = parent.parentElement;
+                }
+
+                popover.style.left = left + "px";
+                popover.style.top = top + "px";
+                popover.setAttribute("data-positioned", "true");
+            }
+        };
+
+        // Enlarged poster shown after hovering an element with [data-poster-preview="<url>"] for a moment.
+        // Self-contained: document-level delegation, so it also covers cards rendered later by Blazor.
+        (function () {
+            var DELAY_MS = 350;     // how long the pointer must rest on the poster
+            var PRELOAD_MS = 100;   // skip the download when the pointer is only passing over
+            var MAX_WIDTH = 320;
+            var timer = null, current = null, box = null, img = null;
+            var hoverQuery = window.matchMedia ? window.matchMedia("(hover: hover) and (pointer: fine)") : null;
+
+            function ensureBox() {
+                if (box) return;
+                box = document.createElement("div");
+                box.className = "poster-hover-preview";
+                img = document.createElement("img");
+                img.alt = "";
+                box.appendChild(img);
+                document.body.appendChild(box);
+            }
+
+            function hide() {
+                if (timer) { clearTimeout(timer); timer = null; }
+                current = null;
+                if (box) box.classList.remove("show");
+            }
+
+            function place(anchor) {
+                var r = anchor.getBoundingClientRect();
+                var gap = 12, gutter = 8;
+                var vw = window.innerWidth, vh = window.innerHeight;
+                var w = Math.min(MAX_WIDTH, vw - gutter * 2);
+                var h = w * 1.5;
+                if (h > vh - gutter * 2) { h = vh - gutter * 2; w = h / 1.5; }
+
+                var left = r.right + gap;
+                if (left + w > vw - gutter) left = r.left - gap - w;   // no room on the right, use the left side
+                if (left < gutter) left = gutter;
+                var top = r.top + r.height / 2 - h / 2;
+                top = Math.max(gutter, Math.min(top, vh - h - gutter));
+
+                box.style.width = w + "px";
+                box.style.height = h + "px";
+                box.style.left = left + "px";
+                box.style.top = top + "px";
+            }
+
+            function reveal(anchor, url) {
+                if (current !== anchor || !document.body.contains(anchor)) { hide(); return; }
+                ensureBox();
+                img.src = url;
+                place(anchor);
+                box.classList.add("show");
+            }
+
+            function begin(anchor) {
+                var url = anchor.getAttribute("data-poster-preview");
+                if (!url) return;
+                current = anchor;
+                var startedAt = Date.now();
+                timer = setTimeout(function () {
+                    timer = null;
+                    var loader = new Image();
+                    loader.onload = function () {
+                        if (current !== anchor) return;
+                        var wait = Math.max(0, DELAY_MS - (Date.now() - startedAt));
+                        timer = setTimeout(function () { timer = null; reveal(anchor, url); }, wait);
+                    };
+                    loader.src = url;
+                }, PRELOAD_MS);
+            }
+
+            document.addEventListener("mouseover", function (e) {
+                if (hoverQuery && !hoverQuery.matches) return;
+                var anchor = e.target && e.target.closest ? e.target.closest("[data-poster-preview]") : null;
+                if (anchor === current) return;
+                hide();
+                if (anchor) begin(anchor);
+            }, true);
+
+            document.documentElement.addEventListener("mouseleave", hide);
+            document.addEventListener("mousedown", hide, true);
+            document.addEventListener("keydown", hide, true);
+            document.addEventListener("scroll", hide, true);
+            window.addEventListener("blur", hide);
+            window.addEventListener("resize", hide);
+        })();
+
+        window.holdSelect = {
+            _timer: null,
+            _dotnet: null,
+            _initialized: false,
+            _startX: 0,
+            _startY: 0,
+            _targetRowId: null,
+            _holdFired: false,
+            _suppressClickUntil: 0,
+            _suppressClickRowId: null,
+            _holdMs: 300,
+            _moveThresholdPx: 10,
+            _interactiveSelector: "a,button,input,select,textarea,label,[contenteditable='true']",
+            _resolveHoldId: function (target) {
+                if (!target || !target.closest) return null;
+                var hit = target.closest("[data-holdselect-id], tr[data-imdbid]");
+                if (!hit) return null;
+                return hit.getAttribute("data-holdselect-id") || hit.getAttribute("data-imdbid");
+            },
+            _clearTimer: function () {
+                if (this._timer) {
+                    clearTimeout(this._timer);
+                    this._timer = null;
+                }
+            },
+            _cancel: function () {
+                this._clearTimer();
+                this._targetRowId = null;
+            },
+            _scheduleHold: function (rowId) {
+                var self = this;
+                this._clearTimer();
+                this._targetRowId = rowId;
+                this._holdFired = false;
+                this._timer = setTimeout(function () {
+                    self._timer = null;
+                    self._holdFired = true;
+                    self._suppressClickUntil = Date.now() + 700;
+                    self._suppressClickRowId = self._targetRowId;
+                    if (self._dotnet && self._targetRowId) {
+                        self._dotnet.invokeMethodAsync("OnHoldSelect", self._targetRowId).catch(function () { });
+                    }
+                }, this._holdMs);
+            },
+            init: function (dotnetRef) {
+                this._dotnet = dotnetRef;
+                if (this._initialized) return;
+                this._initialized = true;
+                var self = this;
+
+                document.addEventListener("pointerdown", function (e) {
+                    if (e.button !== 0) return;
+                    if (!e.target) return;
+                    if (e.target.closest(self._interactiveSelector)) return;
+                    var holdId = self._resolveHoldId(e.target);
+                    if (!holdId) return;
+
+                    self._startX = e.clientX;
+                    self._startY = e.clientY;
+                    self._scheduleHold(holdId);
+                }, { passive: true });
+
+                document.addEventListener("pointermove", function (e) {
+                    if (!self._timer) return;
+                    var dx = Math.abs(e.clientX - self._startX);
+                    var dy = Math.abs(e.clientY - self._startY);
+                    if (dx > self._moveThresholdPx || dy > self._moveThresholdPx) {
+                        self._cancel();
+                    }
+                }, { passive: true });
+
+                document.addEventListener("pointerup", function () {
+                    self._cancel();
+                }, { passive: true });
+
+                document.addEventListener("pointercancel", function () {
+                    self._cancel();
+                }, { passive: true });
+
+                document.addEventListener("contextmenu", function (e) {
+                    if (!self._holdFired) return;
+                    var holdId = self._resolveHoldId(e.target);
+                    if (holdId && holdId === self._targetRowId) {
+                        e.preventDefault();
+                    }
+                });
+
+                document.addEventListener("click", function (e) {
+                    if (Date.now() > self._suppressClickUntil) return;
+                    var holdId = self._resolveHoldId(e.target);
+                    if (!holdId || holdId !== self._suppressClickRowId) return;
+                    e.preventDefault();
+                    e.stopPropagation();
+                }, true);
+            }
+        };
+    </script>
+
+    <div id="app">
+        <svg class="loading-progress">
+            <circle r="40%" cx="50%" cy="50%" />
+            <circle r="40%" cx="50%" cy="50%" />
+        </svg>
+        <div class="loading-progress-text"></div>
+    </div>
+
+    <div id="blazor-error-ui">
+        An unhandled error has occurred.
+        <a href="." class="reload">Reload</a>
+        <span class="dismiss">🗙</span>
+    </div>
+    <script src="_framework/blazor.webview.js"></script>
+    <script>
+        window.registerUpdateCallback = function (dotnetRef) {
+            window._blazorUpdateCallback = () => dotnetRef.invokeMethodAsync('OnUpdateAvailable');
+            // Fire immediately if SW already signalled before Blazor loaded
+            if (window._swUpdateReady) window._blazorUpdateCallback();
+        };
+
+        window.syncHelpers = {
+            register: function (dotnetRef) {
+                document.addEventListener('visibilitychange', () =>
+                    dotnetRef.invokeMethodAsync('OnVisibilityChanged', document.visibilityState === 'visible'));
+                window.addEventListener('online', () => dotnetRef.invokeMethodAsync('OnOnline'));
+                return document.visibilityState === 'visible';
+            }
+        };
+
+        window.applyUpdate = function () {
+            window.location.reload();
+        };
+    </script>
+</body>
+
+</html>

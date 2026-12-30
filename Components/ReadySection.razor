@@ -1,0 +1,356 @@
+@using MyPrivateWatchlist.Ready
+@inject ReadyService Ready
+@inject WatchlistService WatchlistSvc
+@implements IDisposable
+
+<div class="toolbar-primary">
+    <div class="tb-search-wrap">
+        <i class="bi bi-search"></i>
+        <input type="text" class="tb-search-input" placeholder="Quick search..." @bind="_search" @bind:event="oninput" />
+    </div>
+    @foreach (var (id, label) in Filters)
+    {
+        <button class="tb-btn @(_filter == id ? "active" : "")" @onclick="() => _filter = id">@label</button>
+    }
+    <div class="tb-divider"></div>
+    @foreach (var (id, label, icon) in Sorts)
+    {
+        <button class="tb-btn tb-btn-sort @(_sort == id ? "sorted" : "")" @onclick="() => _sort = id">
+            <i class="bi @icon"></i><span class="tb-label">@label</span>
+        </button>
+    }
+    <div class="tb-divider"></div>
+    <button class="tb-btn" @onclick="() => Ready.RescanAsync()" disabled="@Ready.IsScanning" title="Look for new files">
+        <i class="bi bi-arrow-clockwise"></i><span class="tb-label">Rescan</span>
+    </button>
+    <button class="tb-btn @(_showFolders ? "active" : "")" @onclick="() => _showFolders = !_showFolders">
+        <i class="bi bi-folder2-open"></i><span class="tb-label">Folders</span>
+    </button>
+</div>
+
+<div class="page-content">
+    <div class="content-scroll ready-body">
+        @if (_showFolders || Ready.Folders.Count == 0)
+        {
+            <div class="ready-folders">
+                <div class="fw-bold mb-1">Media folders</div>
+                <div class="text-muted small mb-2">Videos in these folders and their subfolders show up here. Your files are never changed.</div>
+                @foreach (var folder in Ready.Folders)
+                {
+                    <div class="ready-folder">
+                        <i class="bi bi-folder-fill text-warning"></i>
+                        <span class="flex-grow-1 text-break">@folder</span>
+                        @if (Ready.UnavailableFolders.Contains(folder))
+                        {
+                            <span class="badge bg-danger">Not available</span>
+                        }
+                        <button class="tb-btn" title="Stop showing this folder" @onclick="() => Ready.RemoveFolderAsync(folder)"><i class="bi bi-x-lg"></i></button>
+                    </div>
+                }
+                <button class="btn btn-sm btn-primary mt-2" @onclick="PickFolderAsync"><i class="bi bi-plus-lg me-1"></i>Add folder</button>
+            </div>
+        }
+        else if (Ready.UnavailableFolders.Count > 0)
+        {
+            <div class="ready-note"><i class="bi bi-exclamation-triangle me-1"></i>Not available right now: @string.Join(", ", Ready.UnavailableFolders)</div>
+        }
+
+        @if (Ready.MatchTotal > 0)
+        {
+            <div class="ready-note"><span class="spinner-border spinner-border-sm me-2"></span>Finding posters... @Ready.MatchDone / @Ready.MatchTotal</div>
+        }
+        else if ((_message ?? Ready.MatchError) is { } note)
+        {
+            <div class="ready-note"><i class="bi bi-info-circle me-1"></i>@note</div>
+        }
+
+        @foreach (var (title, item) in FinishedUnasked())
+        {
+            <div class="ready-note ready-ask" @key="title.Id">
+                <span class="flex-grow-1">You finished <b>@title.Title</b>. Mark it as watched?</span>
+                <button class="btn btn-sm btn-primary" disabled="@(_adding == title.Id)" @onclick="() => MarkWatchedAsync(title, item)">Mark watched</button>
+                <button class="btn btn-sm btn-outline-secondary" @onclick="() => Ready.AnsweredWatched(Ready.NextUp(title))">Not now</button>
+            </div>
+        }
+
+        @{ var titles = Visible(); }
+        @if (titles.Count == 0 && Ready.Folders.Count > 0)
+        {
+            <div class="text-center opacity-50 py-5">
+                <i class="bi bi-film fs-1 d-block mb-3"></i>
+                <p class="fs-5">@(Ready.IsScanning ? "Looking for videos..." : Ready.Titles.Count == 0 ? "No videos found in your folders." : "Nothing matches.")</p>
+            </div>
+        }
+
+        <div class="ready-grid">
+            @foreach (var (title, item) in titles.Take(_pageSize))
+            {
+                var next = Ready.NextUp(title);
+                var progress = Ready.ProgressOf(next);
+                var resume = progress is { Finished: false };
+                var watched = Ready.Watched(title);
+                <div class="ready-card" @key="title.Id">
+                    <div class="ready-poster" title="@(title.Match != null ? "Show details" : "Choose the right title")" @onclick="() => OpenAsync(title, item)">
+                        @if (!string.IsNullOrEmpty(title.Match?.PosterPath))
+                        {
+                            <img src="https://image.tmdb.org/t/p/w342@(title.Match.PosterPath)" loading="lazy" alt="" />
+                        }
+                        else
+                        {
+                            <div class="ready-noposter"><i class="bi @(title.IsTv ? "bi-tv" : "bi-film")"></i></div>
+                        }
+                        @if (item != null)
+                        {
+                            <span class="ready-status ready-status-@item.Status.ToString().ToLowerInvariant()">@StatusLabel(item.Status)</span>
+                        }
+                        @if (title.Files.Count > 1)
+                        {
+                            <span class="ready-count">@title.Files.Count @(title.IsTv ? "episodes" : "files")</span>
+                        }
+                        @if (watched > 0)
+                        {
+                            <div class="ready-bar" title="@watched.ToString("0%") watched"><div style="width:@((watched * 100).ToString("0.#"))%"></div></div>
+                        }
+                    </div>
+                    <div class="ready-title" title="@title.Title">@title.Title</div>
+                    <div class="ready-meta">@title.Year @(title.Year != "" ? "·" : "") @FormatSize(title.Size)</div>
+                    <div class="ready-actions">
+                        <button class="ready-play" title="@(resume ? $"Continue at {FormatTime(progress!.PositionMs)}" : $"Play {next.Name}")" @onclick="() => Play(next)">
+                            <i class="bi bi-play-fill"></i> @(title.IsTv && next.Episode != null ? EpisodeLabel(next) : resume ? "Resume" : "Play")
+                        </button>
+                        @if (title.Files.Count > 1)
+                        {
+                            <button title="@(title.IsTv ? "All episodes" : "All files")" @onclick="() => _listedId = title.Id"><i class="bi bi-list-ul"></i></button>
+                        }
+                        else if (resume)
+                        {
+                            <button title="Play from the start" @onclick="() => Play(next, true)"><i class="bi bi-skip-start-fill"></i></button>
+                        }
+                        @if (title.Match != null && item == null)
+                        {
+                            <button title="Add to watchlist" disabled="@(_adding == title.Id)" @onclick="() => AddAsync(title)"><i class="bi bi-plus-lg"></i></button>
+                        }
+                        <button title="Show in folder" @onclick="() => Ready.ShowInFolder(next)"><i class="bi bi-folder2-open"></i></button>
+                        <button title="Fix match" @onclick="() => StartFix(title)"><i class="bi bi-pencil"></i></button>
+                    </div>
+                </div>
+            }
+        </div>
+        @if (titles.Count > _pageSize)
+        {
+            <div class="text-center py-3"><button class="btn btn-outline-secondary" @onclick="() => _pageSize += PageSize">Show more</button></div>
+        }
+    </div>
+</div>
+
+@if (Listed is { } listed)
+{
+    <div class="ready-overlay" @onclick="() => _listedId = null">
+        <div class="ready-dialog" @onclick:stopPropagation="true">
+            <div class="ready-dialog-head"><span>@listed.Title</span><button class="btn-close" aria-label="Close" @onclick="() => _listedId = null"></button></div>
+            @foreach (var file in listed.Files)
+            {
+                var done = Ready.ProgressOf(file);
+                <div class="ready-row" role="button" @onclick="() => Play(file)">
+                    <i class="bi @(done?.Finished == true ? "bi-check-circle-fill text-success" : "bi-play-circle-fill")"></i>
+                    @if (file.Episode != null)
+                    {
+                        <b class="text-nowrap">@EpisodeLabel(file)</b>
+                    }
+                    <div class="flex-grow-1">
+                        <div class="text-break small">@file.Name</div>
+                        @if (done is { Finished: false })
+                        {
+                            <div class="ready-rowbar"><div style="width:@((done.Fraction * 100).ToString("0.#"))%"></div></div>
+                        }
+                    </div>
+                    @if (done != null)
+                    {
+                        <button class="btn btn-sm p-0" title="Forget progress" @onclick="() => Ready.ForgetProgress(file)" @onclick:stopPropagation="true"><i class="bi bi-arrow-counterclockwise"></i></button>
+                    }
+                    <span class="text-muted small text-nowrap">@FormatSize(file.Size)</span>
+                </div>
+            }
+        </div>
+    </div>
+}
+
+@if (_fixing != null)
+{
+    <div class="ready-overlay" @onclick="() => _fixing = null">
+        <div class="ready-dialog" @onclick:stopPropagation="true">
+            <div class="ready-dialog-head"><span>Which title is this?</span><button class="btn-close" aria-label="Close" @onclick="() => _fixing = null"></button></div>
+            <div class="text-muted small text-break mb-2">@_fixing.Files[0].Name</div>
+            <form class="d-flex gap-2 mb-2" @onsubmit="SearchFixAsync">
+                <input class="form-control form-control-sm" @bind="_fixQuery" @bind:event="oninput" />
+                <button class="btn btn-sm btn-primary" type="submit" disabled="@_fixBusy">Search</button>
+            </form>
+            @if (_fixResults?.Count == 0 && !_fixBusy)
+            {
+                <div class="text-muted small">Nothing found.</div>
+            }
+            @foreach (var result in _fixResults ?? new())
+            {
+                <div class="ready-row" role="button" @onclick="() => ApplyFixAsync(result)">
+                    @if (!string.IsNullOrEmpty(result.PosterPath))
+                    {
+                        <img src="https://image.tmdb.org/t/p/w92@(result.PosterPath)" alt="" width="36" />
+                    }
+                    <span class="flex-grow-1">@result.DisplayTitle</span>
+                    <span class="text-muted small text-nowrap">@(result.MediaType == "tv" ? "TV" : "Movie") @((result.ReleaseDate ?? result.FirstAirDate)?.Split('-')[0])</span>
+                </div>
+            }
+            <div class="d-flex align-items-center gap-2 mt-3 small text-muted">
+                Not listed? Show it under
+                @foreach (var (category, label) in Categories)
+                {
+                    <button class="btn btn-sm btn-outline-secondary" @onclick="() => SetCategoryAsync(category)">@label</button>
+                }
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private static readonly (ReadyCategory, string)[] Categories =
+        [(ReadyCategory.Movie, "Movies"), (ReadyCategory.Tv, "TV"), (ReadyCategory.Unknown, "Unknown")];
+    private const int PageSize = 60;
+    private static readonly (string, string)[] Filters = [("all", "All"), ("movie", "Movies"), ("tv", "TV"), ("unknown", "Unknown"), ("started", "Continue"), ("unwatched", "Not watched")];
+    private static readonly (string, string, string)[] Sorts =
+        [("added", "Newest", "bi-clock-history"), ("title", "Title", "bi-sort-alpha-down"), ("year", "Year", "bi-sort-numeric-up-alt")];
+
+    private string _search = "", _filter = "all", _sort = "added";
+    private int _pageSize = PageSize;
+    private bool _showFolders;
+    private string? _message, _adding, _listedId;
+    private ReadyTitle? _fixing;
+    private string _fixQuery = "";
+    private bool _fixBusy;
+    private List<TmdbSearchResultItem>? _fixResults;
+
+    private ReadyTitle? Listed => _listedId == null ? null : Ready.Titles.FirstOrDefault(t => t.Id == _listedId);
+
+    protected override async Task OnInitializedAsync()
+    {
+        Ready.OnChanged += Refresh;
+        WatchlistSvc.OnStateChanged += Refresh;
+        await Ready.EnsureStartedAsync();
+    }
+
+    private void Refresh() => InvokeAsync(StateHasChanged);
+
+    private List<(ReadyTitle Title, WatchlistItem? Item)> Visible()
+    {
+        var titles = Ready.Titles.Select(t => (Title: t, Item: Ready.FindInLibrary(t)));
+        if (_search.Trim() is { Length: > 0 } search)
+            titles = titles.Where(x => x.Title.Title.Contains(search, StringComparison.OrdinalIgnoreCase)
+                || x.Title.Files.Any(f => f.Name.Contains(search, StringComparison.OrdinalIgnoreCase)));
+        titles = _filter switch
+        {
+            "movie" => titles.Where(x => x.Title.Category == ReadyCategory.Movie),
+            "tv" => titles.Where(x => x.Title.Category == ReadyCategory.Tv),
+            "unknown" => titles.Where(x => x.Title.Category == ReadyCategory.Unknown),
+            "started" => titles.Where(x => Ready.Watched(x.Title) is > 0 and < 1),
+            "unwatched" => titles.Where(x => x.Item?.Status != WatchlistStatus.Watched),
+            _ => titles
+        };
+        if (_filter == "started") return titles.OrderByDescending(x => x.Title.Files.Max(f => Ready.ProgressOf(f)?.Updated)).ToList();
+        return (_sort switch
+        {
+            "title" => titles.OrderBy(x => x.Title.Title, StringComparer.CurrentCultureIgnoreCase),
+            "year" => titles.OrderByDescending(x => x.Title.Year),
+            _ => titles.OrderByDescending(x => x.Title.Added)
+        }).ToList();
+    }
+
+    private async Task PickFolderAsync()
+    {
+        var dialog = new Microsoft.Win32.OpenFolderDialog { Title = "Choose a folder with movies or shows", Multiselect = true };
+        if (dialog.ShowDialog() != true) return;
+        foreach (var folder in dialog.FolderNames) await Ready.AddFolderAsync(folder);
+    }
+
+    private void Play(ReadyFile file, bool fromStart = false) => _message = Ready.Play(file, fromStart);
+
+    private IEnumerable<(ReadyTitle, WatchlistItem?)> FinishedUnasked() => Ready.Titles
+        .Where(t => t.Category == ReadyCategory.Movie && t.Match != null && Ready.ProgressOf(Ready.NextUp(t)) is { Finished: true, Asked: false })
+        .Select(t => (t, Ready.FindInLibrary(t)))
+        .Where(x => x.Item2?.Status != WatchlistStatus.Watched);
+
+    private async Task MarkWatchedAsync(ReadyTitle title, WatchlistItem? item)
+    {
+        if (item == null) await AddAsync(title, WatchlistStatus.Watched);
+        else await WatchlistSvc.UpdateStatusAsync(item, WatchlistStatus.Watched);
+        if (_message == null) Ready.AnsweredWatched(Ready.NextUp(title));
+    }
+
+    private async Task SetCategoryAsync(ReadyCategory category)
+    {
+        var title = _fixing!;
+        _fixing = null;
+        await Ready.SetCategoryAsync(title, category);
+    }
+
+    private static string EpisodeLabel(ReadyFile f) => f.Episode == null ? "" : $"S{f.Season:00}E{f.Episode:00}";
+    private static string FormatTime(long ms) => TimeSpan.FromMilliseconds(ms).ToString(@"h\:mm\:ss");
+
+    private async Task OpenAsync(ReadyTitle title, WatchlistItem? item)
+    {
+        if (item != null) await WatchlistSvc.ShowDetailsAsync(item);
+        else if (title.Match is { } m)
+            await WatchlistSvc.ShowDetailsAsync(new TmdbSearchResultItem { Id = m.TmdbId, MediaType = m.MediaType, Title = m.Title, PosterPath = m.PosterPath });
+        else await StartFix(title);
+    }
+
+    private async Task AddAsync(ReadyTitle title, WatchlistStatus status = WatchlistStatus.Pending)
+    {
+        _adding = title.Id;
+        _message = null;
+        try
+        {
+            var details = await WatchlistSvc.GetTmdbDetailsByIdAsync(title.Match!.TmdbId, title.Match.MediaType);
+            // Adding an existing item would reset its status, so check by IMDb id as well
+            if (details != null && WatchlistSvc.IsInWatchlist(details.ImdbId))
+                _message = $"{title.Title} is already in your library.";
+            else if (details == null || await WatchlistSvc.AddFromTmdbAsync(details, status) == null)
+                _message = $"Could not add {title.Title}.";
+        }
+        finally { _adding = null; }
+    }
+
+    private Task StartFix(ReadyTitle title)
+    {
+        _fixing = title;
+        _fixQuery = title.Title;
+        _fixResults = null;
+        return SearchFixAsync();
+    }
+
+    private async Task SearchFixAsync()
+    {
+        _fixBusy = true;
+        try { _fixResults = await WatchlistSvc.SearchTmdbMultiAsync(_fixQuery); }
+        finally { _fixBusy = false; }
+    }
+
+    private async Task ApplyFixAsync(TmdbSearchResultItem result)
+    {
+        var title = _fixing!;
+        _fixing = null;
+        await Ready.SetMatchAsync(title, result);
+    }
+
+    private static string StatusLabel(WatchlistStatus status) => status switch
+    {
+        WatchlistStatus.Pending => "Watchlist",
+        _ => status.ToString()
+    };
+
+    private static string FormatSize(long bytes) => bytes >= 1L << 30 ? $"{bytes / (double)(1L << 30):0.0} GB" : $"{bytes / (double)(1L << 20):0} MB";
+
+    public void Dispose()
+    {
+        Ready.OnChanged -= Refresh;
+        WatchlistSvc.OnStateChanged -= Refresh;
+    }
+}

@@ -1,0 +1,58 @@
+@using MyPrivateWatchlist.Models
+@inject MyPrivateWatchlist.Services.WatchlistService WatchlistSvc
+
+@* The same corner button as on MovieCard, for large poster tiles: a click opens the title's images in the
+   gallery. The tile needs position: relative and the poster-gallery-host class; like MovieCard, the tile
+   itself carries data-poster-preview for the enlarged poster on hover. *@
+<button type="button"
+        class="poster-gallery-btn @(_loading ? "is-loading" : "")"
+        title="View images" aria-label="View images"
+        disabled="@_loading"
+        @onclick="OpenGallery" @onclick:stopPropagation="true">
+    @if (_loading)
+    {
+        <span class="spinner-border poster-gallery-spinner" role="status"></span>
+    }
+    else
+    {
+        <i class="bi bi-images"></i>
+    }
+</button>
+
+@code {
+    /// <summary>TMDB id and media type ("movie" / "tv") of the title.</summary>
+    [Parameter, EditorRequired] public int TmdbId { get; set; }
+    [Parameter] public string? MediaType { get; set; }
+    [Parameter] public string? Title { get; set; }
+    [Parameter] public string? PosterPath { get; set; }
+    /// <summary>How the page opens this title's details; used by the gallery's info toggle.</summary>
+    [Parameter] public Func<Task>? ShowDetails { get; set; }
+
+    private bool _loading;
+
+    private async Task OpenGallery()
+    {
+        if (_loading) return;
+        _loading = true;
+        try
+        {
+            var mediaType = string.IsNullOrEmpty(MediaType) ? "movie" : MediaType;
+            var item = WatchlistSvc.Items.FirstOrDefault(i => i.TmdbId == TmdbId && !string.IsNullOrEmpty(i.ImdbId))
+                ?? new WatchlistItem
+                {
+                    ImdbId = $"{mediaType}-{TmdbId}",
+                    TmdbId = TmdbId,
+                    Title = Title ?? "",
+                    TitleType = mediaType == "tv" ? "TV Series" : "Movie",
+                    PosterPath = PosterPath
+                };
+
+            if (!await WatchlistSvc.OpenGalleryAsync(item, ShowDetails))
+                _ = WatchlistSvc.ShowToastAsync("No images found for this title.");
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+}

@@ -1,0 +1,1442 @@
+@page "/movie/{imdbId}"
+@using MyPrivateWatchlist.Models
+@using System.Globalization
+@inject MyPrivateWatchlist.Services.WatchlistService WatchlistSvc
+@inject NavigationManager NavManager
+@inject IJSRuntime JS
+
+<PageTitle>@(movie?.Title ?? "Loading...") - Movie Log</PageTitle>
+
+<div class="movie-details-page">
+    @if (isLoading)
+    {
+        <div class="loading-screen">
+            <div class="spinner-ripple"></div>
+            <p>Gathering data...</p>
+        </div>
+    }
+    else if (movie == null)
+    {
+        <div class="container py-5 text-center">
+            <div class="card border-0 shadow-sm p-5 rounded-4">
+                <i class="bi bi-search fs-1 text-muted mb-3"></i>
+                <h2 class="fw-black">Movie Not Found</h2>
+                <p class="text-secondary">We couldn't find details for ID: @imdbId</p>
+                <button class="btn btn-primary rounded-pill px-4 mt-3" @onclick='() => NavManager.NavigateTo("")'>Return Home</button>
+            </div>
+        </div>
+    }
+    else
+    {
+        <!-- Hero Header -->
+        <div class="hero-section">
+            <!-- Background Layer -->
+            <div class="hero-bg-wrapper">
+                <div class="hero-bg" style="background-image: url('https://image.tmdb.org/t/p/original@(movie.BackdropPaths.FirstOrDefault())')"></div>
+                <div class="hero-overlay"></div>
+            </div>
+            
+            <div class="container hero-container">
+                <div class="row justify-content-center w-100 m-0">
+                    <div class="col-lg-11 col-xl-10 text-center">
+                        <div class="hero-poster shadow-premium mb-4 mx-auto" style="max-width: 200px;">
+                            <img src="@movie.FullPosterUrl" alt="@movie.Title" class="rounded-4" />
+                        </div>
+                        
+                        <div class="hero-content text-white">
+                            <div class="d-flex align-items-center justify-content-center gap-3 flex-wrap mb-2">
+                                <h1 class="movie-title fw-black m-0">@movie.Title</h1>
+                                <div class="hero-actions-inline">
+                                    <OpenOnMenu Title="@movie.Title" 
+                                               Year="@(movie.ReleaseDate?.Length >= 4 ? movie.ReleaseDate[..4] : "")" 
+                                               ImdbId="@imdbId"
+                                               ButtonClass="btn-dots-white" />
+                                </div>
+                            </div>
+                            
+                            @if (!string.IsNullOrEmpty(movie.OriginalTitle) && movie.OriginalTitle != movie.Title)
+                            {
+                                <h5 class="text-white-50 fw-semibold mb-3">@movie.OriginalTitle</h5>
+                            }
+                            
+                            <div class="hero-meta-group d-flex flex-column align-items-center gap-2 mb-4">
+                                <div class="movie-meta d-flex justify-content-center flex-wrap align-items-center gap-3">
+                                    <span class="meta-item text-white-50"><i class="bi bi-calendar3"></i> @(movie.ReleaseDate?.Length >= 4 ? movie.ReleaseDate[..4] : "TBA")</span>
+                                    <span class="meta-item text-white-50"><i class="bi bi-clock"></i> @FormatRuntime(movie.Runtime ?? 0)</span>
+                                    <div class="rating-badge-glass">
+                                        <i class="bi bi-star-fill text-warning"></i>
+                                        <span>@movie.VoteAverage.ToString("0.0")</span>
+                                        <small>TMDB</small>
+                                    </div>
+                                </div>
+                                
+                                <div class="genres-wrap d-flex justify-content-center flex-wrap gap-2">
+                                    @foreach (var g in movie.GenreList)
+                                    {
+                                        <span class="genre-tag-small">@g.Name</span>
+                                    }
+                                </div>
+                            </div>
+                            
+                            <div class="hero-footer-actions d-flex flex-column align-items-center gap-3">
+                                <div class="d-flex flex-wrap justify-content-center gap-2">
+                                    @if (!string.IsNullOrEmpty(movie.TrailerKey))
+                                    {
+                                        <a href="https://www.youtube.com/watch?v=@movie.TrailerKey" target="_blank" class="btn btn-primary rounded-pill px-3 py-1 fw-bold shadow-sm text-decoration-none d-inline-flex align-items-center" style="font-size: 0.85rem;">
+                                            <i class="bi bi-play-fill me-1 fs-5"></i> Trailer
+                                        </a>
+                                    }
+                                    <button class="btn btn-glass rounded-pill px-3 py-1 fw-bold" style="font-size: 0.85rem;" @onclick="OpenAsPopup">
+                                        <i class="bi bi-layout-sidebar-reverse me-2"></i> Summary
+                                    </button>
+                                </div>
+
+                                <div class="hero-library-box mt-1">
+                                    <CompactLibraryActions Item="libItem" ImdbId="@imdbId" Movie="movie" />
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="container-fluid main-content pb-5">
+            <div class="row justify-content-center">
+                <div class="col-12">
+                    @if (isEnhancingDetails)
+                    {
+                        <div class="details-section shadow-sm animate-in details-loading-section">
+                            <div class="details-loading-inline">
+                                <div class="spinner-ripple spinner-ripple-sm"></div>
+                                <div>
+                                    <h4 class="m-0">Loading full details</h4>
+                                    <p class="text-secondary m-0">Cast, gallery, certifications, and extra metadata are on the way.</p>
+                                </div>
+                            </div>
+                        </div>
+                    }
+
+                    <div class="split-layout">
+                        @* Column 1: Overview & Gallery *@
+                        <div class="split-column">
+                            <section class="details-section shadow-sm animate-in">
+                                <h3 class="section-heading mb-3"><i class="bi bi-text-left me-2 text-primary"></i> Overview</h3>
+                                <p class="overview-p">@movie.Overview</p>
+                            </section>
+
+
+
+                            @if (movie.BackdropPaths.Count > 1)
+                            {
+                                <section class="details-section shadow-sm animate-in" style="animation-delay: 0.3s;">
+                                    <h3 class="section-heading mb-4"><i class="bi bi-images me-2 text-primary"></i> Gallery</h3>
+                                    <div class="row g-3">
+                                        @foreach (var path in movie.BackdropPaths.Skip(1).Take(12))
+                                        {
+                                            <div class="col-6 col-md-4">
+                                                <div class="gallery-thumb rounded-4 clickable" @onclick="() => OpenLightbox(path)">
+                                                    <img src="https://image.tmdb.org/t/p/w500@(path)" class="img-fluid" alt="Backdrop" />
+                                                    <div class="thumb-overlay"><i class="bi bi-zoom-in"></i></div>
+                                                </div>
+                                            </div>
+                                        }
+                                    </div>
+                                </section>
+                            }
+                        </div>
+
+                        @* Column 2: Cast & Details *@
+                        <div class="split-column">
+                            <section class="details-section shadow-sm animate-in" style="animation-delay: 0.1s;">
+                                <div class="d-flex align-items-center flex-wrap gap-2 mb-3">
+                                    <h3 class="section-heading m-0"><i class="bi bi-people me-2 text-primary"></i> Cast & Crew</h3>
+                                </div>
+
+                                <div class="credits-wrap">
+                                    @if (movie.Credits == null || (!movie.Credits.Cast.Any() && !movie.Credits.Crew.Any()))
+                                    {
+                                        <div class="text-secondary small fw-semibold">No cast/crew data available.</div>
+                                    }
+                                    else
+                                    {
+                                        var directors = GetCrewDirectors(movie.Credits.Crew);
+                                        var cinematographers = GetCrewCinematographers(movie.Credits.Crew);
+                                        var writers = GetCrewWriters(movie.Credits.Crew);
+                                        var producers = GetCrewProducers(movie.Credits.Crew);
+
+                                        if (directors.Any())
+                                        {
+                                            <div class="crew-group mb-3">
+                                                <label class="group-label">Directors</label>
+                                                <div class="person-grid-small">
+                                                    @foreach (var dir in directors)
+                                                    {
+                                                        <div class="person-compact-card clickable" @onclick="() => WatchlistSvc.OpenPersonProfileAsync(dir.Id)">
+                                                            @PersonPortrait(dir.ProfilePath)
+                                                            <div class="person-compact-text">
+                                                                <div class="person-compact-name">@dir.Name</div>
+                                                            </div>
+                                                        </div>
+                                                    }
+                                                </div>
+                                            </div>
+                                        }
+
+                                        if (cinematographers.Any())
+                                        {
+                                            <div class="crew-group mb-3">
+                                                <label class="group-label">Cinematography</label>
+                                                <div class="person-grid-small">
+                                                    @foreach (var c in cinematographers)
+                                                    {
+                                                        <div class="person-compact-card clickable" @onclick="() => WatchlistSvc.OpenPersonProfileAsync(c.Id)">
+                                                            @PersonPortrait(c.ProfilePath)
+                                                            <div class="person-compact-text">
+                                                                <div class="person-compact-name">@c.Name</div>
+                                                                <div class="person-compact-role"><span class="job-title">@c.Job</span></div>
+                                                            </div>
+                                                        </div>
+                                                    }
+                                                </div>
+                                            </div>
+                                        }
+
+                                        if (writers.Any())
+                                        {
+                                            <div class="crew-group mb-3">
+                                                <label class="group-label">Writers</label>
+                                                <div class="person-grid-small">
+                                                    @foreach (var w in writers)
+                                                    {
+                                                        <div class="person-compact-card clickable" @onclick="() => WatchlistSvc.OpenPersonProfileAsync(w.Id)">
+                                                            @PersonPortrait(w.ProfilePath)
+                                                            <div class="person-compact-text">
+                                                                <div class="person-compact-name">@w.Name</div>
+                                                                <div class="person-compact-role"><span class="job-title">@w.Job</span></div>
+                                                            </div>
+                                                        </div>
+                                                    }
+                                                </div>
+                                            </div>
+                                        }
+
+                                        @if (movie.Credits.Cast.Any())
+                                        {
+                                            <details class="credits-toggle mt-2">
+                                                <summary class="credits-toggle-summary">
+                                                    <span>Stars</span>
+                                                    <span class="credits-toggle-count">@movie.Credits.Cast.Count</span>
+                                                </summary>
+                                                <div class="credits-toggle-body mt-2">
+                                                    <div class="person-grid-small">
+                                                        @foreach (var actor in movie.Credits.Cast)
+                                                        {
+                                                            <div class="person-compact-card clickable" @onclick="() => WatchlistSvc.OpenPersonProfileAsync(actor.Id)">
+                                                                @PersonPortrait(actor.ProfilePath)
+                                                                <div class="person-compact-text">
+                                                                    <div class="person-compact-name person-compact-name-cast">@actor.Name</div>
+                                                                    @if (!string.IsNullOrWhiteSpace(actor.Character))
+                                                                    {
+                                                                        <div class="person-compact-role">
+                                                                            <span class="role-as">as</span>
+                                                                            <span class="role-character">@actor.Character</span>
+                                                                        </div>
+                                                                    }
+                                                                </div>
+                                                            </div>
+                                                        }
+                                                    </div>
+                                                </div>
+                                            </details>
+                                        }
+
+                                        @if (producers.Any())
+                                        {
+                                            var producerList = producers.ToList();
+                                            <details class="credits-toggle mt-2">
+                                                <summary class="credits-toggle-summary">
+                                                    <span>Producers</span>
+                                                    <span class="credits-toggle-count">@producerList.Count</span>
+                                                </summary>
+                                                <div class="credits-toggle-body mt-2">
+                                                    <div class="person-grid-small">
+                                                        @foreach (var p in producerList.Take(40))
+                                                        {
+                                                            <div class="person-compact-card clickable" @onclick="() => WatchlistSvc.OpenPersonProfileAsync(p.Id)">
+                                                                @PersonPortrait(p.ProfilePath)
+                                                                <div class="person-compact-text">
+                                                                    <div class="person-compact-name">@p.Name</div>
+                                                                    <div class="person-compact-role"><span class="job-title">@p.Job</span></div>
+                                                                </div>
+                                                            </div>
+                                                        }
+                                                    </div>
+                                                    @if (producerList.Count > 40)
+                                                    {
+                                                        <div class="text-secondary small fw-semibold mt-2">Showing 40 of @producerList.Count</div>
+                                                    }
+                                                </div>
+                                            </details>
+                                        }
+                                    }
+                                </div>
+                            </section>
+
+                            <section class="details-section compact-details-section shadow-sm animate-in" style="animation-delay: 0.25s;">
+                                <h3 class="section-heading compact-heading mb-3"><i class="bi bi-info-circle me-2 text-primary"></i> Details</h3>
+                                <div class="details-grid">
+                                    <div class="detail-card compact-detail-card">
+                                        <span class="section-label compact-label">Language</span>
+                                        <strong>@GetLanguageLabel(movie.OriginalLanguage)</strong>
+                                    </div>
+                                    <div class="detail-card compact-detail-card">
+                                        <span class="section-label compact-label">Status</span>
+                                        <strong>@GetDisplayValue(movie.Status)</strong>
+                                    </div>
+                                    <div class="detail-card compact-detail-card">
+                                        <span class="section-label compact-label">Vote Count</span>
+                                        <strong>@GetCountLabel(movie.VoteCount)</strong>
+                                    </div>
+                                    <div class="detail-card compact-detail-card">
+                                        <span class="section-label compact-label">Popularity</span>
+                                        <strong>@GetPopularityLabel(movie.Popularity)</strong>
+                                    </div>
+                                    @if (movie.Revenue.GetValueOrDefault() > 0)
+                                    {
+                                        <div class="detail-card compact-detail-card">
+                                            <span class="section-label compact-label">Revenue</span>
+                                            <strong>@FormatCurrency(movie.Revenue)</strong>
+                                        </div>
+                                    }
+                                    @if (movie.Budget.GetValueOrDefault() > 0)
+                                    {
+                                        <div class="detail-card compact-detail-card">
+                                            <span class="section-label compact-label">Budget</span>
+                                            <strong>@FormatCurrency(movie.Budget)</strong>
+                                        </div>
+                                    }
+                                </div>
+
+                                @if (movie.Certifications.Any())
+                                {
+                                    <div class="detail-block compact-detail-block">
+                                        <span class="section-label compact-label d-block mb-2">Certification</span>
+                                        <div class="tag-wrap">
+                                            @foreach (var certification in movie.Certifications.Take(16))
+                                            {
+                                                <span class="detail-tag compact-detail-tag">
+                                                    <span class="detail-tag-region">@certification.Region</span>
+                                                    <span>@certification.Rating</span>
+                                                </span>
+                                            }
+                                        </div>
+                                    </div>
+                                }
+
+                                @if (movie.Keywords.Any())
+                                {
+                                    <div class="detail-block compact-detail-block">
+                                        <span class="section-label compact-label d-block mb-2">Keywords</span>
+                                        <div class="tag-wrap">
+                                            @foreach (var keyword in movie.Keywords.Take(18))
+                                            {
+                                                <span class="detail-tag compact-detail-tag">@keyword.Name</span>
+                                            }
+                                        </div>
+                                    </div>
+                                }
+                            </section>
+                        </div>
+                    </div>
+
+                    @* Full Width Episodes Section *@
+                    @if (movie.MediaType == "tv" && movie.Seasons != null && movie.Seasons.Any())
+                    {
+                        <section class="details-section shadow-sm animate-in episodes-section-wide" style="animation-delay: 0.1s; margin-top: 20px;">
+                            <div class="d-flex flex-column gap-4">
+                                <div class="episodes-header-block d-flex justify-content-between align-items-center flex-wrap gap-3">
+                                    <h3 class="section-heading m-0"><i class="bi bi-collection-play me-2 text-primary"></i> Episodes</h3>
+                                    <div class="season-tabs-wrap">
+                                        <div class="season-tabs">
+                                            @foreach (var season in movie.Seasons.OrderBy(s => s.SeasonNumber))
+                                            {
+                                                <button class="season-tab-btn @(selectedSeasonNumber == season.SeasonNumber ? "active" : "")" 
+                                                        @onclick="() => SetSeason(season.SeasonNumber)">
+                                                    @(string.IsNullOrEmpty(season.Name) || season.Name.StartsWith("Season ") ? $"S{season.SeasonNumber}" : season.Name)
+                                                </button>
+                                            }
+                                        </div>
+                                    </div>
+                                </div>
+
+                                @if (isLoadingEpisodes)
+                                {
+                                    <div class="episodes-loading text-center py-5">
+                                        <div class="spinner-ripple spinner-ripple-sm mx-auto mb-3"></div>
+                                        <p class="text-secondary small fw-bold">Syncing episode data...</p>
+                                    </div>
+                                }
+                                else if (episodes != null && episodes.Any())
+                                {
+                                    <div class="row row-cols-1 row-cols-md-2 g-3">
+                                        @foreach (var ep in episodes)
+                                        {
+                                            <div class="col">
+                                                <div class="episode-card h-100 p-3 rounded-4 bg-light-soft border-0 transition-all">
+                                                    <div class="d-flex gap-3 h-100">
+                                                        <div class="episode-thumb-wrap flex-shrink-0">
+                                                            <div class="episode-thumb rounded-3 overflow-hidden shadow-sm">
+                                                                @if (!string.IsNullOrEmpty(ep.StillPath))
+                                                                {
+                                                                    <img src="@ep.FullStillUrl" alt="@ep.Name" class="w-100 h-100 object-fit-cover" />
+                                                                }
+                                                                else
+                                                                {
+                                                                    <div class="ep-placeholder d-flex align-items-center justify-content-center">
+                                                                        <i class="bi bi-play-circle text-white-50 fs-2"></i>
+                                                                    </div>
+                                                                }
+                                                                <div class="ep-number-tag">E@(ep.EpisodeNumber)</div>
+                                                            </div>
+                                                        </div>
+                                                        <div class="episode-content flex-grow-1 d-flex flex-column min-width-0">
+                                                            <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
+                                                                <h5 class="episode-title m-0">@ep.Name</h5>
+                                                                @if (ep.VoteAverage > 0)
+                                                                {
+                                                                    <div class="ep-rating-badge flex-shrink-0">
+                                                                        <i class="bi bi-star-fill text-warning me-1"></i>@ep.VoteAverage.ToString("0.0")
+                                                                    </div>
+                                                                }
+                                                            </div>
+                                                            <p class="episode-desc flex-grow-1 mb-2">@ep.Overview</p>
+                                                            <div class="episode-footer-meta d-flex gap-3 mt-auto">
+                                                                @if (!string.IsNullOrEmpty(ep.AirDate))
+                                                                {
+                                                                    <span class="ep-meta-item"><i class="bi bi-calendar2-event me-1"></i> @FormatAirDate(ep.AirDate)</span>
+                                                                }
+                                                                @if (ep.Runtime.HasValue)
+                                                                {
+                                                                    <span class="ep-meta-item"><i class="bi bi-clock me-1"></i> @ep.Runtime min</span>
+                                                                }
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        }
+                                    </div>
+                                }
+                            </div>
+                        </section>
+                    }
+
+                    @* Full Width Wikipedia Section *@
+                    @if (wikiSnippet != null)
+                    {
+                        <section class="details-section shadow-sm animate-in" style="animation-delay: 0.3s; margin-top: 20px;">
+                            <div class="d-flex justify-content-between align-items-center mb-3">
+                                <h3 class="section-heading m-0"><i class="bi bi-wikipedia me-2 text-primary"></i> Wikipedia</h3>
+                                <a href="@wikiSnippet.ContentUrls?.Desktop?.Page" target="_blank" class="btn btn-sm btn-outline-secondary rounded-pill">Open Source</a>
+                            </div>
+                            <div class="wiki-content">
+                                <div class="wiki-text wiki-html-content">
+                                    @((MarkupString)GetProcessedWikiExtract())
+                                </div>
+                            </div>
+                        </section>
+                    }
+
+                    @* Full Width Collection Section *@
+                    @if (movie.Collection != null)
+                    {
+                        <div class="details-section shadow-sm collection-promo-wide clickable animate-in"
+                             style="background-image: linear-gradient(rgba(0,0,0,0.3), rgba(0,0,0,0.8)), url('https://image.tmdb.org/t/p/original@(movie.Collection.BackdropPath)')"
+                             @onclick='() => NavManager.NavigateTo($"franchise/{movie.Collection.Id}")'>
+                            <div class="d-flex justify-content-between align-items-end h-100" style="min-height: 140px;">
+                                <div>
+                                    <span class="promo-badge">Part of Collection</span>
+                                    <h2 class="m-0 text-white fw-black">@movie.Collection.Name</h2>
+                                </div>
+                                <div class="text-white-50 fw-bold pb-1">View Franchise <i class="bi bi-arrow-right ms-2"></i></div>
+                            </div>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+<!-- Lightbox & Player Overlay -->
+<ImageLightbox IsOpen="@isLightboxOpen"
+              IsOpenChanged="@(v => isLightboxOpen = v)"
+              Paths="@lightboxPaths"
+              Index="@lightboxIndex"
+              IndexChanged="@(i => lightboxIndex = i)" />
+
+<TrailerPlayer VideoKey="@movie?.TrailerKey" IsOpen="isTrailerOpen" OnClose="() => isTrailerOpen = false" />
+
+<style>
+    :root {
+        --movie-accent: #6366f1;
+        --movie-bg: #f8fafc;
+        --movie-card: #ffffff;
+        --movie-text: #0f172a;
+        --movie-muted: #64748b;
+    }
+
+    .movie-details-page {
+        min-height: 100vh;
+        background: var(--movie-bg);
+        padding-bottom: 200px;
+    }
+
+    .hero-library-box {
+        width: 100%;
+        max-width: 400px; 
+        margin: 0 auto;
+    }
+
+    /* Hero Section - Refactored for centered layout */
+    .hero-section {
+        position: relative;
+        min-height: 550px;
+        width: 100vw;
+        margin-left: calc(-50vw + 50%);
+        margin-right: calc(-50vw + 50%);
+        background: #0b0f19;
+        margin-bottom: -60px;
+        display: flex;
+        align-items: center;
+        overflow: hidden;
+    }
+
+    .hero-bg-wrapper {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        z-index: 1;
+    }
+    .hero-bg {
+        position: absolute;
+        inset: 0;
+        background-size: cover;
+        background-position: center 20%;
+        filter: brightness(0.4) blur(3px);
+        transform: scale(1.05);
+    }
+    .hero-overlay {
+        position: absolute;
+        inset: 0;
+        background: radial-gradient(circle at center, rgba(11, 15, 25, 0.4) 0%, rgba(11, 15, 25, 0.85) 70%, #0b0f19 100%);
+    }
+
+    .hero-container {
+        position: relative;
+        z-index: 50;
+        padding: 76px 0;
+        max-width: 1200px;
+    }
+    .hero-poster {
+        width: 180px;
+        transition: transform 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+    }
+    .hero-poster:hover { transform: scale(1.05); }
+    .hero-poster img { 
+        width: 100%; 
+        box-shadow: 0 20px 50px rgba(0,0,0,0.6);
+        border: 1px solid rgba(255,255,255,0.1);
+    }
+    
+    .movie-title { font-size: clamp(2.2rem, 6vw, 3.8rem); letter-spacing: -2px; line-height: 1; }
+    
+    .genre-tag-small {
+        background: rgba(255,255,255,0.15);
+        border: 1px solid rgba(255,255,255,0.2);
+        padding: 3px 12px;
+        border-radius: 999px;
+        font-size: 0.75rem;
+        font-weight: 700;
+        letter-spacing: 0.3px;
+        color: rgba(255,255,255,0.9);
+    }
+
+    .rating-badge-glass {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        background: rgba(255,255,255,0.12);
+        padding: 4px 12px;
+        border-radius: 999px;
+        border: 1px solid rgba(255,255,255,0.2);
+        box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+    }
+    .rating-badge-glass span { font-weight: 800; font-size: 1rem; color: #fff; }
+    .rating-badge-glass small { font-size: 0.6rem; text-transform: uppercase; font-weight: 800; opacity: 0.6; margin-left: -2px; }
+    
+    /* OpenOnMenu Custom Trigger Styling for Hero */
+    .hero-actions-inline .open-on-trigger.btn-dots-white {
+        color: rgba(255,255,255,0.7) !important;
+        background: rgba(255,255,255,0.1) !important;
+        width: 32px !important;
+        height: 32px !important;
+        font-size: 1.2rem !important;
+        border: 1px solid rgba(255,255,255,0.2) !important;
+        transition: all 0.2s ease;
+    }
+    .hero-actions-inline .open-on-trigger.btn-dots-white:hover {
+        background: rgba(255,255,255,0.25) !important;
+        color: #fff !important;
+        transform: scale(1.1);
+    }
+
+    .meta-item { font-weight: 700; color: rgba(255,255,255,0.8); font-size: 0.95rem; display: flex; align-items: center; gap: 8px; }
+    
+    .rating-badge {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        background: rgba(0,0,0,0.4);
+        backdrop-filter: blur(8px);
+        padding: 4px 14px;
+        border-radius: 999px;
+        border: 1px solid rgba(255,255,255,0.1);
+    }
+    .rating-badge span { font-weight: 800; font-size: 1.1rem; }
+    
+    .genre-tag {
+        background: rgba(255,255,255,0.1);
+        backdrop-filter: blur(10px);
+        border: 1px solid rgba(255,255,255,0.2);
+        padding: 5px 15px;
+        border-radius: 999px;
+        font-size: 0.8rem;
+        font-weight: 700;
+        letter-spacing: 0.5px;
+    }
+
+    .btn-glass {
+        background: rgba(255,255,255,0.15);
+        border: 1px solid rgba(255,255,255,0.2);
+        color: #fff;
+    }
+    .btn-glass:hover {
+        background: rgba(255,255,255,0.2);
+        color: #fff;
+    }
+
+    /* Main Content */
+    .main-content {
+        position: relative;
+        z-index: 20;
+        max-width: 1200px;
+        width: 100%;
+        margin: 0 auto;
+    }
+    .split-layout {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        gap: 18px;
+        align-items: start;
+    }
+    .split-column {
+        display: flex;
+        flex-direction: column;
+        gap: 0;
+        min-width: 0;
+    }
+    .split-span-2 {
+        grid-column: 1 / -1;
+    }
+    .details-section {
+        background: #ffffff;
+        border-radius: 18px;
+        padding: 18px 20px;
+        margin-bottom: 18px;
+        border: 1px solid #e2e8f0;
+        box-shadow: 0 4px 12px rgba(15, 23, 42, 0.03);
+    }
+    .section-heading {
+        font-weight: 900;
+        font-size: 1.08rem;
+        letter-spacing: -0.5px;
+        color: #1e293b;
+    }
+    .section-label {
+        font-weight: 800;
+        font-size: 0.9rem;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+        color: var(--movie-muted);
+    }
+    .overview-p { font-size: 0.98rem; line-height: 1.6; color: #475569; margin-bottom: 0; }
+    .details-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+        gap: 8px;
+    }
+    .detail-card {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        padding: 10px 12px;
+        border-radius: 12px;
+        background: rgba(255,255,255,0.35);
+        border: 1px solid #e2e8f0;
+    }
+    .detail-card strong {
+        font-size: 0.9rem;
+        color: #1e293b;
+        line-height: 1.25;
+    }
+    .detail-block {
+        margin-top: 12px;
+    }
+    .compact-details-section {
+        padding: 16px 18px;
+    }
+    .compact-heading {
+        font-size: 1rem;
+    }
+    .compact-detail-card {
+        flex-direction: row;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 8px 10px;
+        border-radius: 12px;
+    }
+    .compact-detail-card strong {
+        font-size: 0.84rem;
+        text-align: right;
+        line-height: 1.25;
+    }
+    .compact-label {
+        font-size: 0.72rem;
+        margin: 0;
+    }
+    .compact-detail-block {
+        margin-top: 10px;
+    }
+    .tag-wrap {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+    }
+    .detail-tag {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 5px 9px;
+        border-radius: 999px;
+        background: rgba(239, 246, 255, 0.65);
+        color: #1e3a8a;
+        border: 1px solid #bfdbfe;
+        font-weight: 700;
+        font-size: 0.75rem;
+    }
+    .compact-detail-tag {
+        gap: 6px;
+        padding: 4px 8px;
+        font-size: 0.7rem;
+    }
+    .detail-tag-region {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 28px;
+        padding: 1px 6px;
+        border-radius: 999px;
+        background: rgba(30, 64, 175, 0.12);
+        color: #1e40af;
+        font-size: 0.64rem;
+        letter-spacing: 0.6px;
+    }
+    .compact-detail-tag .detail-tag-region {
+        min-width: 24px;
+        padding: 1px 5px;
+        font-size: 0.58rem;
+    }
+    .details-loading-section {
+        padding-top: 14px;
+        padding-bottom: 14px;
+    }
+    .details-loading-inline {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+    }
+    .spinner-ripple-sm {
+        width: 32px;
+        height: 32px;
+        flex: 0 0 auto;
+    }
+
+    /* Cast & Credits */
+    .group-label { display: block; font-size: 0.56rem; font-weight: 900; text-transform: uppercase; color: #94a3b8; margin-bottom: 6px; letter-spacing: 1px; }
+    .person-grid-small { display: flex; flex-wrap: wrap; gap: 4px; }
+    .person-compact-card {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        background: rgba(248,250,252,0.55);
+        padding: 4px 7px;
+        border-radius: 9px;
+        border: 1px solid #e2e8f0;
+        transition: all 0.2s;
+    }
+    .person-compact-card:hover { transform: translateY(-1px); border-color: var(--movie-accent); background: #fff; }
+
+    .person-compact-portrait {
+        flex: 0 0 auto;
+        width: 24px;
+        height: 36px;
+        margin-left: -3px;
+        border-radius: 5px;
+        overflow: hidden;
+        background: #e2e8f0;
+        color: #94a3b8;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 0.9rem;
+    }
+    .person-compact-portrait img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .person-compact-text { display: flex; flex-direction: column; min-width: 0; }
+    .person-compact-name { font-weight: 900; font-size: 0.75rem; color: #0f172a; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 170px; }
+    .person-compact-name-cast { font-weight: 600; }
+    .person-compact-role { font-weight: 800; font-size: 0.62rem; color: #64748b; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 170px; }
+    .person-compact-role .role-as { color: #94a3b8; margin-right: 4px; }
+    .person-compact-role .role-character { color: var(--movie-accent); }
+    .person-compact-role .job-title { color: var(--movie-accent); }
+
+    .credits-toggle {
+        border: 1px solid #e2e8f0;
+        border-radius: 12px;
+        background: rgba(248,250,252,0.45);
+        padding: 8px 10px;
+    }
+    .credits-toggle-summary {
+        cursor: pointer;
+        list-style: none;
+        font-weight: 900;
+        font-size: 0.72rem;
+        color: #334155;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+    }
+    .credits-toggle-summary::-webkit-details-marker { display: none; }
+    .credits-toggle-summary:before { content: "▸"; display: inline-block; margin-right: 10px; color: #64748b; }
+    details[open].credits-toggle .credits-toggle-summary:before { content: "▾"; }
+    .credits-toggle-count {
+        font-weight: 900;
+        font-size: 0.64rem;
+        color: #64748b;
+        background: rgba(148, 163, 184, 0.18);
+        border: 1px solid rgba(148, 163, 184, 0.25);
+        padding: 1px 8px;
+        border-radius: 999px;
+        flex: 0 0 auto;
+    }
+
+    /* Wiki & Subs */
+    .wiki-content p { font-size: 1rem; line-height: 1.6; color: #475569; }
+    .subs-list { display: flex; flex-direction: column; gap: 8px; }
+    .sub-item {
+        display: flex; justify-content: space-between; align-items: center;
+        background: rgba(248,250,252,0.55); padding: 9px 12px; border-radius: 12px;
+        border: 1px solid #e2e8f0;
+    }
+    .sub-release { font-weight: 700; font-size: 0.78rem; color: #1e293b; max-width: 200px; display: inline-block; }
+
+    /* Media Gallery */
+    .gallery-thumb { position: relative; overflow: hidden; height: 110px; border: 1px solid #e2e8f0; }
+    .gallery-thumb img { width: 100%; height: 100%; object-fit: cover; transition: transform 0.3s; }
+    .thumb-overlay {
+        position: absolute; inset: 0; background: rgba(99, 102, 241, 0.4);
+        display: flex; align-items: center; justify-content: center;
+        opacity: 0; color: #fff; font-size: 1.5rem; transition: opacity 0.2s;
+    }
+    .gallery-thumb:hover img { transform: scale(1.1); }
+    .gallery-thumb:hover .thumb-overlay { opacity: 1; }
+
+    .collection-promo-wide {
+        border-radius: 20px; padding: 24px;
+        background-size: cover; background-position: center 30%;
+        position: relative; overflow: hidden;
+        border: 1px solid rgba(0,0,0,0.1);
+        transition: all 0.3s ease;
+    }
+    .collection-promo-wide:hover { transform: translateY(-5px); box-shadow: 0 20px 40px rgba(0,0,0,0.2) !important; }
+    .promo-badge { font-size: 0.65rem; font-weight: 900; background: var(--movie-accent); color: #fff; padding: 4px 12px; border-radius: 999px; width: fit-content; margin-bottom: 12px; text-transform: uppercase; letter-spacing: 0.5px; }
+
+
+    /* Utils */
+    .shadow-premium { box-shadow: 0 25px 50px -12px rgba(0,0,0,0.5); }
+    .clickable { cursor: pointer; }
+    .no-spinner::-webkit-outer-spin-button, .no-spinner::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+    .shimmer-box {
+        background: linear-gradient(90deg, #f1f5f9 25%, #e2e8f0 50%, #f1f5f9 75%);
+        background-size: 200% 100%;
+        animation: shimmer 1.5s infinite;
+        border-radius: 12px;
+    }
+    @@keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+    .animate-in { animation: fadeInUp 0.5s ease-out both; }
+    @@keyframes fadeInUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+
+    /* Lightbox Portal */
+    .lightbox-portal {
+        position: fixed; inset: 0; background: rgba(0,0,0,0.95);
+        z-index: 10000; display: flex; align-items: center; justify-content: center; padding: 30px;
+    }
+    .lightbox-stage { position: relative; max-width: 1280px; width: 100%; }
+    .btn-close-portal {
+        position: fixed; top: 30px; right: 30px; background: #fff;
+        border: none; width: 44px; height: 44px; border-radius: 50%;
+        display: flex; align-items: center; justify-content: center; font-size: 1.2rem;
+    }
+
+    .loading-screen {
+        height: 80vh; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    }
+    .spinner-ripple {
+        width: 60px; height: 60px; border: 4px solid var(--movie-accent);
+        border-radius: 50%; border-top-color: transparent;
+        animation: spin 1s linear infinite;
+    }
+    @@keyframes spin { to { transform: rotate(360deg); } }
+
+    @@media (max-width: 991px) {
+        .hero-section { height: auto; padding: 100px 0 60px; margin-bottom: -60px; }
+        .hero-poster { width: 150px; margin: 0 auto; box-shadow: 0 15px 35px rgba(0,0,0,0.4); }
+        .hero-content { text-align: center; margin-top: 25px; }
+        .hero-bg { filter: brightness(0.4) blur(4px); }
+        .movie-title { font-size: 2.2rem; }
+        .movie-meta, .genres-wrap, .d-flex { justify-content: center !important; }
+        .hero-library-box { margin: 0 auto; width: 100%; display: flex; justify-content: center; }
+        
+        .main-content { margin-top: 20px; max-width: 100%; }
+        .split-layout { grid-template-columns: 1fr; gap: 0; }
+        .details-section { padding: 16px; border-radius: 16px; }
+        .overview-p { font-size: 0.95rem; }
+        .section-heading { font-size: 1rem; }
+        .details-grid { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); }
+        .compact-details-section { padding: 14px 16px; }
+    }
+
+    @@media (max-width: 576px) {
+        .hero-section { padding: 60px 0 40px; }
+        .hero-poster { width: 120px; }
+        .movie-title { font-size: 1.7rem; }
+        .hero-library-box { margin-bottom: -15px; width: 100%; display: flex; justify-content: center; }
+        .meta-item { font-size: 0.8rem; gap: 4px; }
+        .rating-badge-glass { padding: 3px 10px; }
+        .rating-badge-glass span { font-size: 0.9rem; }
+        .genre-tag-small { padding: 2px 10px; font-size: 0.7rem; }
+        
+        .main-content { padding-left: 0; padding-right: 0; margin-top: 15px; }
+        .main-content > .row { margin-left: -4px; margin-right: -4px; }
+        .main-content > .row > [class*="col-"] { padding-left: 4px; padding-right: 4px; }
+        
+        .details-section { padding: 12px 10px; margin-bottom: 10px; border-radius: 12px; }
+        .section-heading { font-size: 0.92rem; margin-bottom: 10px !important; }
+        .overview-p { font-size: 0.95rem; line-height: 1.55; }
+        .details-grid { grid-template-columns: 1fr 1fr; gap: 6px; }
+        .detail-card { padding: 9px 8px; border-radius: 10px; }
+        .detail-card strong { font-size: 0.82rem; }
+        .detail-tag { padding: 4px 7px; font-size: 0.68rem; }
+        .compact-details-section { padding: 12px 10px; }
+        .compact-heading { margin-bottom: 12px !important; }
+        .compact-detail-card { padding: 7px 8px; gap: 6px; }
+        .compact-detail-card strong { font-size: 0.76rem; }
+        .compact-label { font-size: 0.6rem; }
+        .compact-detail-block { margin-top: 8px; }
+        .compact-detail-tag { padding: 4px 6px; font-size: 0.65rem; }
+        .details-loading-inline { align-items: flex-start; }
+        .person-compact-card { padding: 4px 6px; gap: 5px; }
+        .person-compact-name { font-size: 0.7rem; }
+        .person-compact-role { font-size: 0.58rem; }
+        .group-label { margin-bottom: 8px; font-size: 0.6rem; }
+    }
+    .wiki-html-content {
+        color: #64748b;
+        font-size: 0.94rem;
+        line-height: 1.8;
+    }
+    .wiki-html-content p {
+        margin-bottom: 1.5rem;
+    }
+    .wiki-html-content a {
+        color: #2563eb;
+        text-decoration: none;
+        font-weight: 500;
+        border-bottom: 1px solid rgba(37, 99, 235, 0.2);
+        transition: all 0.2s;
+    }
+    .wiki-html-content a:hover {
+        color: #1d4ed8;
+        border-bottom-color: #1d4ed8;
+        background: rgba(37, 99, 235, 0.05);
+    }
+    .wiki-html-content h2 {
+        font-size: 1.25rem;
+        font-weight: 900;
+        color: #1e293b;
+        margin-top: 2rem;
+        margin-bottom: 1rem;
+        border-bottom: 1px solid #e2e8f0;
+        padding-bottom: 0.5rem;
+    }
+    .wiki-html-content h3 {
+        font-size: 1.1rem;
+        font-weight: 800;
+        color: #334155;
+        margin-top: 1.5rem;
+        margin-bottom: 0.75rem;
+    }
+    .wiki-html-content ul, .wiki-html-content ol {
+        margin-bottom: 1.5rem;
+        padding-left: 1.5rem;
+    }
+    .wiki-html-content li {
+        margin-bottom: 0.5rem;
+    }
+
+    /* Wikipedia Infobox Mirroring */
+    .wiki-html-content .infobox {
+        float: right;
+        clear: right;
+        width: 300px;
+        margin: 0 0 1.5rem 1.5rem;
+        padding: 8px;
+        border: 1px solid #e2e8f0;
+        background: #f8fafc;
+        border-radius: 12px;
+        font-size: 0.8rem;
+        line-height: 1.5;
+        box-shadow: 0 4px 10px rgba(0,0,0,0.02);
+    }
+    .wiki-html-content .infobox th {
+        padding: 4px 10px 4px 0;
+        text-align: left;
+        color: #1e293b;
+        font-weight: 700;
+        vertical-align: top;
+        width: 35%;
+    }
+    .wiki-html-content .infobox td {
+        padding: 4px 0;
+        vertical-align: top;
+    }
+    .wiki-html-content .infobox .infobox-above {
+        font-size: 1rem;
+        font-weight: 900;
+        text-align: center;
+        padding: 10px 0;
+        background: #f1f5f9;
+        border-radius: 8px;
+        margin-bottom: 8px;
+        color: #0f172a;
+    }
+    .wiki-html-content .infobox img {
+        max-width: 100%;
+        height: auto;
+        border-radius: 6px;
+        margin: 5px 0;
+    }
+    .wiki-html-content .infobox-image {
+        text-align: center;
+        padding: 10px 0;
+    }
+    .wiki-html-content .infobox-caption {
+        font-size: 0.75rem;
+        color: #64748b;
+        text-align: center;
+        line-height: 1.3;
+        padding-top: 5px;
+    }
+
+    /* Episodes Wide Styling */
+    .episodes-section-wide { 
+        padding: 20px !important; 
+        overflow: hidden; /* Prevent horizontal spill */
+    }
+    .bg-light-soft { background: #f8fafc; border: 1px solid #f1f5f9; }
+    .transition-all { transition: all 0.2s ease; }
+
+    .season-tabs-wrap {
+        max-width: 100%;
+        min-width: 0;
+    }
+    .season-tabs {
+        display: flex;
+        gap: 6px;
+        overflow-x: auto;
+        padding: 4px 0;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+    }
+    .season-tabs::-webkit-scrollbar { display: none; }
+    
+    .season-tab-btn {
+        white-space: nowrap;
+        padding: 4px 12px;
+        border-radius: 999px;
+        font-weight: 700;
+        font-size: 0.72rem;
+        background: #f1f5f9;
+        color: #64748b;
+        border: 1px solid #e2e8f0;
+        transition: all 0.2s;
+    }
+    .season-tab-btn:hover { background: #e2e8f0; color: #1e293b; }
+    .season-tab-btn.active {
+        background: var(--movie-accent);
+        color: #fff;
+        border-color: var(--movie-accent);
+        box-shadow: 0 4px 10px rgba(99, 102, 241, 0.25);
+    }
+
+    .episode-card { 
+        padding: 10px !important; 
+        display: flex;
+        flex-direction: row;
+        gap: 12px;
+    }
+    .episode-thumb-wrap { 
+        width: 100px; 
+        flex: 0 0 100px; 
+    }
+    .episode-thumb { 
+        width: 100px; 
+        height: 56px; 
+        position: relative; 
+        background: #1e293b;
+        border-radius: 6px;
+        overflow: hidden;
+    }
+    .ep-placeholder { width: 100%; height: 100%; background: #1e293b; }
+    .ep-number-tag {
+        position: absolute; top: 4px; left: 4px;
+        background: rgba(0,0,0,0.7); backdrop-filter: blur(4px);
+        color: #fff; font-size: 0.5rem; font-weight: 900;
+        padding: 1px 4px; border-radius: 3px;
+    }
+    .episode-title { 
+        font-size: 0.85rem; 
+        font-weight: 800; 
+        color: #1e293b; 
+        margin-bottom: 2px !important;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+        line-height: 1.2;
+    }
+    .episode-desc {
+        font-size: 0.75rem; 
+        color: #64748b; 
+        line-height: 1.4;
+        display: block;
+        margin-bottom: 8px !important;
+    }
+    .ep-rating-badge { font-size: 0.7rem; font-weight: 800; color: #334155; }
+    .ep-meta-item { font-size: 0.65rem; color: #94a3b8; font-weight: 700; display: flex; align-items: center; }
+
+    @@media (max-width: 768px) {
+        .episodes-section-wide { padding: 15px !important; }
+        .episode-card { gap: 10px; }
+        .episode-thumb-wrap { width: 80px; flex: 0 0 80px; }
+        .episode-thumb { width: 80px; height: 45px; }
+        .episode-title { font-size: 0.8rem; }
+    }
+
+    @@media (max-width: 576px) {
+        .episode-card { p: 10px !important; }
+        .episode-thumb-wrap { width: 70px; flex: 0 0 70px; }
+        .episode-thumb { width: 70px; height: 40px; }
+        .episode-title { font-size: 0.78rem; }
+        .ep-meta-item { font-size: 0.58rem; }
+        .episodes-header-block { flex-direction: column; align-items: flex-start !important; }
+    }
+
+    @@media (max-width: 768px) {
+        .wiki-html-content .infobox {
+            float: none;
+            width: 100%;
+            margin: 0 0 1.5rem 0;
+        }
+    }
+</style>
+
+@code {
+    // Small portrait on a crew/cast card; hovering it shows the large one (window.posterPreview in index.html).
+    private static RenderFragment PersonPortrait(string? profilePath) => __builder =>
+    {
+        <div class="person-compact-portrait" data-poster-preview="@(string.IsNullOrEmpty(profilePath) ? null : $"https://image.tmdb.org/t/p/h632{profilePath}")">
+            @if (!string.IsNullOrEmpty(profilePath))
+            {
+                <img src="https://image.tmdb.org/t/p/w92@(profilePath)" alt="" loading="lazy" />
+            }
+            else
+            {
+                <i class="bi bi-person-fill"></i>
+            }
+        </div>
+    };
+
+    [Parameter] public string imdbId { get; set; } = "";
+    private TmdbMovie? movie;
+    private WatchlistItem? libItem;
+    private bool isLoading = true;
+    
+    private WikipediaSnippet? wikiSnippet;
+    private bool isWikiLoading = false;
+    
+    private bool isEnhancingDetails = false;
+
+    private bool isTrailerOpen = false;
+    private bool isLightboxOpen;
+    private List<string> lightboxPaths = new();
+    private int lightboxIndex;
+    private bool showSavedIndicator = false;
+
+
+
+    private List<TmdbEpisode>? episodes;
+    private int selectedSeasonNumber = 1;
+    private bool isLoadingEpisodes = false;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        isLoading = true;
+        isEnhancingDetails = false;
+        movie = null;
+        libItem = null;
+        wikiSnippet = null;
+        StateHasChanged();
+
+        await WatchlistSvc.InitializeAsync();
+        movie = await WatchlistSvc.GetTmdbBasicDetailsAsync(imdbId);
+        
+        if (movie != null)
+        {
+            libItem = WatchlistSvc.Items.FirstOrDefault(i => i.ImdbId == imdbId);
+
+            // Render basic metadata first, then hydrate heavier details in the background.
+            _ = LoadWikiDataAsync();
+            _ = EnhanceMovieDetailsAsync(movie.Id);
+        }
+
+        isLoading = false;
+    }
+
+    private async Task EnhanceMovieDetailsAsync(int currentMovieId)
+    {
+        isEnhancingDetails = true;
+        await InvokeAsync(StateHasChanged);
+
+        try
+        {
+            var fullMovie = await WatchlistSvc.GetTmdbDetailsAsync(imdbId);
+            if (fullMovie != null && movie?.Id == currentMovieId)
+            {
+                movie = fullMovie;
+            }
+        }
+        finally
+        {
+            isEnhancingDetails = false;
+            if (movie?.MediaType == "tv" && movie.Seasons != null && movie.Seasons.Any())
+            {
+                selectedSeasonNumber = libItem?.CurrentSeason ?? movie.Seasons.OrderBy(s => s.SeasonNumber).FirstOrDefault()?.SeasonNumber ?? 1;
+                _ = LoadEpisodesAsync();
+            }
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private async Task OnSeasonChanged(ChangeEventArgs e)
+    {
+        if (int.TryParse(e.Value?.ToString(), out var s))
+        {
+            await SetSeason(s);
+        }
+    }
+
+    private async Task SetSeason(int s)
+    {
+        selectedSeasonNumber = s;
+        await LoadEpisodesAsync();
+    }
+
+    private async Task LoadEpisodesAsync()
+    {
+        if (movie == null || movie.MediaType != "tv") return;
+        
+        isLoadingEpisodes = true;
+        StateHasChanged();
+        
+        try
+        {
+            episodes = await WatchlistSvc.GetTmdbEpisodesAsync(movie.Id, selectedSeasonNumber);
+        }
+        finally
+        {
+            isLoadingEpisodes = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task LoadWikiDataAsync()
+    {
+        if (movie == null) return;
+        isWikiLoading = true;
+        
+        int? movieYear = null;
+        if (movie.ReleaseDate?.Length >= 4 && int.TryParse(movie.ReleaseDate[..4], out var y))
+            movieYear = y;
+
+        wikiSnippet = await WatchlistSvc.GetWikipediaSnippetAsync(movie.Title, movieYear, movie.MediaType);
+        isWikiLoading = false;
+        StateHasChanged();
+    }
+
+    private string FormatRuntime(int minutes)
+    {
+        var h = minutes / 60;
+        var m = minutes % 60;
+        return h > 0 ? $"{h}h {m}m" : $"{m}m";
+    }
+
+    private string FormatAirDate(string? dateStr)
+    {
+        if (string.IsNullOrEmpty(dateStr)) return "";
+        if (DateTime.TryParse(dateStr, out var dt))
+        {
+            return dt.ToString("ddd, MMM d, yyyy");
+        }
+        return dateStr;
+    }
+
+    private static string GetDisplayValue(string? value)
+        => string.IsNullOrWhiteSpace(value) ? "Unknown" : value;
+
+    private static string GetCountLabel(int count)
+        => count > 0 ? count.ToString("N0", CultureInfo.InvariantCulture) : "Unknown";
+
+    private static string GetPopularityLabel(double popularity)
+        => popularity > 0 ? popularity.ToString("0.0", CultureInfo.InvariantCulture) : "Unknown";
+
+    private static string FormatCurrency(long? amount)
+    {
+        var value = amount.GetValueOrDefault();
+        return value > 0
+            ? string.Format(CultureInfo.GetCultureInfo("en-US"), "{0:C0}", value)
+            : "Unknown";
+    }
+
+    private static string GetLanguageLabel(string? languageCode)
+    {
+        if (string.IsNullOrWhiteSpace(languageCode))
+            return "Unknown";
+
+        try
+        {
+            var normalized = languageCode.Trim().ToLowerInvariant();
+            var culture = CultureInfo
+                .GetCultures(CultureTypes.NeutralCultures)
+                .FirstOrDefault(c => string.Equals(c.TwoLetterISOLanguageName, normalized, StringComparison.OrdinalIgnoreCase));
+
+            if (!string.IsNullOrWhiteSpace(culture?.EnglishName) &&
+                !string.Equals(culture.EnglishName, normalized, StringComparison.OrdinalIgnoreCase))
+            {
+                return $"{culture.EnglishName} ({normalized.ToUpperInvariant()})";
+            }
+        }
+        catch
+        {
+        }
+
+        return languageCode.ToUpperInvariant();
+    }
+
+    private void OpenLightbox(string path)
+    {
+        lightboxPaths = movie?.BackdropPaths?.ToList() ?? new();
+        lightboxIndex = Math.Max(0, lightboxPaths.IndexOf(path));
+        isLightboxOpen = lightboxPaths.Count > 0;
+    }
+
+    private static IEnumerable<TmdbCrew> GetCrewDirectors(IEnumerable<TmdbCrew> crew)
+        => crew.Where(c => string.Equals(c.Job, "Director", StringComparison.OrdinalIgnoreCase))
+            .DistinctBy(c => c.Id);
+
+    private static IEnumerable<TmdbCrew> GetCrewCinematographers(IEnumerable<TmdbCrew> crew)
+    {
+        static bool IsCinematographyJob(string job)
+        {
+            if (string.IsNullOrWhiteSpace(job)) return false;
+            return string.Equals(job, "Director of Photography", StringComparison.OrdinalIgnoreCase) ||
+                   job.Contains("Cinematograph", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(job, "Cinematography", StringComparison.OrdinalIgnoreCase);
+        }
+
+        return crew.Where(c => IsCinematographyJob(c.Job))
+            .DistinctBy(c => c.Id);
+    }
+
+    private static IEnumerable<TmdbCrew> GetCrewWriters(IEnumerable<TmdbCrew> crew)
+    {
+        static bool IsWriterJob(string job)
+        {
+            if (string.IsNullOrWhiteSpace(job)) return false;
+            return job.Contains("Writer", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(job, "Screenplay", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(job, "Story", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(job, "Teleplay", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(job, "Novel", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(job, "Characters", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(job, "Author", StringComparison.OrdinalIgnoreCase);
+        }
+
+        return crew.Where(c => IsWriterJob(c.Job))
+            .DistinctBy(c => c.Id);
+    }
+
+    private static IEnumerable<TmdbCrew> GetCrewProducers(IEnumerable<TmdbCrew> crew)
+        => crew.Where(c => !string.IsNullOrWhiteSpace(c.Job) && c.Job.Contains("Producer", StringComparison.OrdinalIgnoreCase))
+            .DistinctBy(c => c.Id);
+
+    private async Task OpenAsPopup()
+    {
+        if (libItem != null)
+        {
+            await WatchlistSvc.ShowDetailsAsync(libItem);
+        }
+    }
+
+    private string GetProcessedWikiExtract()
+    {
+        if (string.IsNullOrWhiteSpace(wikiSnippet?.Extract)) return "";
+        
+        var html = wikiSnippet.Extract;
+
+        // Convert internal Wikipedia relative links to absolute external links
+        html = html.Replace("href=\"/wiki/", "target=\"_blank\" rel=\"noopener\" href=\"https://en.wikipedia.org/wiki/");
+        
+        // Fix relative image and upload URLs
+        html = html.Replace("src=\"//upload.wikimedia.org/", "src=\"https://upload.wikimedia.org/");
+        html = html.Replace("srcset=\"//upload.wikimedia.org/", "srcset=\"https://upload.wikimedia.org/");
+        
+        // Optional: Hide common Wikipedia clutter like the TOC or edit links if they appear
+        html = html.Replace("class=\"mw-editsection\"", "style=\"display:none\"");
+        
+        return html;
+    }
+}

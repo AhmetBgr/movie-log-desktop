@@ -1,0 +1,902 @@
+@inherits LayoutComponentBase
+@implements IDisposable
+@inject NavigationManager NavManager
+@inject WatchlistService WatchlistSvc
+@inject AutoSyncService AutoSync
+@inject SupabaseAutoSyncService SupabaseAutoSync
+@inject IJSRuntime JS
+@using MyPrivateWatchlist.Components
+@using MyPrivateWatchlist.Models
+
+<div class="page">
+
+
+    <div class="layout-body d-flex flex-row flex-grow-1 overflow-hidden h-100">
+        <main class="main-scroll pb-sm-0 flex-grow-1 h-100 overflow-auto">
+
+        <!-- ── Update banner ──────────────────────────────── -->
+        @if (_showUpdateBanner)
+        {
+            <div class="update-banner">
+                <span class="update-banner-text"><i class="bi bi-arrow-clockwise me-2"></i>A new version is available.</span>
+                <button class="update-banner-btn" @onclick="ApplyUpdate">Update now</button>
+                <button class="update-banner-dismiss" @onclick="() => _showUpdateBanner = false" title="Dismiss"><i class="bi bi-x"></i></button>
+            </div>
+        }
+
+        <!-- Search bar — always fixed to top -->
+        <div class="search-bar-wrap">
+        <div class="search-bar-inner d-flex align-items-center gap-2 gap-sm-3">
+            <NavLink class="app-logo-text d-none d-md-flex" href="" Match="NavLinkMatch.All" title="Home">
+                <span class="logo-first">MOVIE</span>
+                <span class="logo-last">LOG</span>
+            </NavLink>
+            <div class="search-container flex-grow-1 shadow-sm">
+                    <form class="search-form" @onsubmit="PerformSearch" @onsubmit:preventDefault="true">
+                        <div class="search-type-toggle" @onclick="CycleSearchMode" title="Switch search mode">
+                            @if (_searchMode == SearchMode.Multi) { <i class="bi bi-film"></i><span class="d-none d-md-inline ms-2">Movies</span> }
+                            else { <i class="bi bi-person-circle"></i><span class="d-none d-md-inline ms-2">Person</span> }
+                        </div>
+                        
+                        <div class="search-input-wrap">
+                            <input type="text"
+                                   class="search-input"
+                                   placeholder="@(_searchMode == SearchMode.Multi ? "Search movies & shows..." : "Search people...")"
+                                   @bind="SearchText"
+                                   @bind:event="oninput"
+                                   @onfocus="HandleFocus" />
+                            
+                            @if (!string.IsNullOrEmpty(SearchText))
+                            {
+                                <button type="button" class="clear-btn" @onclick="ClearSearch" aria-label="Clear search">
+                                    <i class="bi bi-x-circle-fill"></i>
+                                </button>
+                            }
+                        </div>
+
+                        <button type="submit" class="search-btn" title="Search">
+                            <i class="bi bi-search d-sm-none"></i>
+                            <span class="d-none d-sm-inline">Search</span>
+                        </button>
+                    </form>
+
+                    @if (_isOverlayOpen)
+                    {
+                        <div class="search-overlay-dropdown">
+                            <!-- Recent Searches (shown when empty) -->
+                            @if (string.IsNullOrEmpty(SearchText))
+                            {
+                                @if (WatchlistSvc.EnableSearchHistory && WatchlistSvc.SearchHistory.Any())
+                                {
+                                    <div class="search-section-header">
+                                        <span>Recent Searches</span>
+                                        <button class="text-danger border-0 bg-transparent p-0 small fw-bold" @onclick="WatchlistSvc.ClearSearchHistory">Clear</button>
+                                    </div>
+                                    @foreach (var query in WatchlistSvc.SearchHistory.Take(6))
+                                    {
+                                        <div class="search-result-item" @onclick="() => QuickSearch(query)">
+                                            <i class="bi bi-clock-history text-secondary me-2"></i>
+                                            <span class="flex-grow-1 text-truncate">@query</span>
+                                        </div>
+                                    }
+                                }
+                                else
+                                {
+                                    <div class="p-4 text-center text-secondary opacity-50">
+                                        <i class="bi bi-search h3 d-block mb-2"></i>
+                                        <p class="small m-0">Start typing to search TMDB...</p>
+                                    </div>
+                                }
+                            }
+                            else
+                            {
+                                <!-- Autocomplete Results -->
+                                @if (_isSearching)
+                                {
+                                    <div class="p-3 text-center">
+                                        <div class="spinner-border spinner-border-sm text-primary" role="status"></div>
+                                    </div>
+                                }
+                                else if (_autocompleteResults.Any())
+                                {
+                                    <div class="search-section-header">Suggested Results</div>
+                                    @foreach (var res in _autocompleteResults)
+                                    {
+                                        <div class="search-result-item d-flex align-items-center gap-3" @onclick="() => HandleResultClick(res)">
+                                            <div class="result-img" style="background-image: url('@res.ImageUrl')"></div>
+                                            <div class="flex-grow-1 overflow-hidden">
+                                                <div class="fw-bold text-truncate" style="font-size: 0.9rem;">@res.Title</div>
+                                                <div class="text-secondary small d-flex align-items-center gap-1">
+                                                    @if (res.Type == "movie") { <i class="bi bi-film"></i> }
+                                                    else if (res.Type == "tv") { <i class="bi bi-tv"></i> }
+                                                    else { <i class="bi bi-person"></i> }
+                                                    @res.Subtitle
+                                                </div>
+                                            </div>
+                                            @if (res.Type == "movie" || res.Type == "tv")
+                                            {
+                                                <button class="btn btn-sm btn-icon-ghost flex-shrink-0"
+                                                        title="Open details in new tab"
+                                                        disabled="@(_openingInNewTab != 0)"
+                                                        @onclick:stopPropagation="true"
+                                                        @onclick="() => OpenInNewTab(res)">
+                                                    @if (_openingInNewTab == res.Id)
+                                                    {
+                                                        <span class="spinner-border spinner-border-sm" style="width:14px;height:14px;"></span>
+                                                    }
+                                                    else
+                                                    {
+                                                        <i class="bi bi-box-arrow-up-right"></i>
+                                                    }
+                                                </button>
+                                            }
+                                        </div>
+                                    }
+                                }
+                            }
+                        </div>
+                    }
+                </div>
+
+                <button type="button" class="random-btn shadow-sm" @onclick="WatchlistSvc.ShowGlobalRandomMovieAsync" title="Feeling lucky? Show random movie outside library">
+                    <i class="bi bi-dice-5-fill"></i>
+                </button>
+
+                <NavLink class="random-btn shadow-sm" href="advanced-search" title="Advanced Search">
+                    <i class="bi bi-sliders"></i>
+                </NavLink>
+
+                <div class="header-nav-desktop d-none d-md-flex align-items-center gap-2 ms-auto">
+                    <NavLink class="nav-link-btn" href="library">
+                        <i class="bi bi-collection-play"></i>
+                        <span>Library</span>
+                    </NavLink>
+                    <NavLink class="nav-link-btn" href="discovery">
+                        <i class="bi bi-compass"></i>
+                        <span>Discovery</span>
+                    </NavLink>
+
+                    <NavLink class="nav-link-btn" href="configure">
+                        <i class="bi bi-gear"></i>
+                    </NavLink>
+                </div>
+            </div>
+        </div>
+
+        @if (_isOverlayOpen)
+        {
+            <div class="search-backdrop" @onclick="CloseOverlay"></div>
+        }
+
+        @if (WatchlistSvc.IsInitializing)
+        {
+            <div class="alert alert-info border-0 rounded-0 mb-0 py-2 px-4 d-flex align-items-center gap-2 shadow-sm">
+                <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+                <span class="small fw-semibold">Loading your library in the background...</span>
+            </div>
+        }
+
+        <article class="content px-3 px-md-4 mt-2">
+            @Body
+        </article>
+
+        <MovieDetailsModal />
+
+        @if (!string.IsNullOrEmpty(WatchlistSvc.ToastMessage))
+        {
+            <div class="position-fixed bottom-0 start-50 translate-middle-x p-4" style="z-index: 1080;">
+                <div class="toast show align-items-center text-white bg-dark border-0 shadow-lg rounded-pill" role="alert" aria-live="assertive" aria-atomic="true">
+                    <div class="d-flex">
+                        <div class="toast-body px-4 py-3 fw-medium">
+                            <i class="bi bi-info-circle-fill me-2 text-warning"></i> @WatchlistSvc.ToastMessage
+                        </div>
+                    </div>
+                </div>
+            </div>
+        }
+        </main>
+        <SidePanel />
+    </div>
+
+    <GalleryHost />
+
+    <!-- Mobile bottom nav: visible below sm only -->
+    <div class="d-sm-none" style="position: fixed; bottom: 0; left: 0; right: 0; z-index: 200;">
+        <MobileNav />
+    </div>
+
+</div>
+
+<style>
+    /* ── Update banner ────────────────────────────────────── */
+    .update-banner {
+        background: linear-gradient(90deg, #1a73e8 0%, #174ea6 100%);
+        color: #fff;
+        padding: 6px 16px;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        z-index: 1100;
+        box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        animation: slideDownBanner 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .update-banner-text {
+        font-weight: 600;
+        font-size: 0.82rem;
+        flex-grow: 1;
+        display: flex;
+        align-items: center;
+    }
+
+    .update-banner-btn {
+        background: #fff;
+        color: #1a73e8;
+        border: none;
+        border-radius: 999px;
+        padding: 4px 14px;
+        font-size: 0.75rem;
+        font-weight: 800;
+        text-transform: uppercase;
+        letter-spacing: 0.02em;
+        cursor: pointer;
+        transition: all 0.2s;
+        box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+        flex-shrink: 0;
+    }
+
+    .update-banner-btn:hover {
+        background: #f8f9fa;
+        transform: translateY(-1px);
+        box-shadow: 0 4px 8px rgba(0,0,0,0.15);
+    }
+
+    .update-banner-dismiss {
+        background: transparent;
+        color: rgba(255,255,255,0.7);
+        border: none;
+        padding: 2px;
+        font-size: 1.25rem;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        transition: all 0.2s;
+        flex-shrink: 0;
+    }
+
+    .update-banner-dismiss:hover {
+        color: #fff;
+        transform: scale(1.1);
+    }
+
+    @@keyframes slideDownBanner {
+        from { transform: translateY(-100%); opacity: 0; }
+        to { transform: translateY(0); opacity: 1; }
+    }
+
+    @@media (max-width: 576px) {
+        .update-banner {
+            padding: 8px 12px;
+            gap: 8px;
+        }
+        .update-banner-text { font-size: 0.8rem; }
+        .update-banner-btn { padding: 4px 12px; font-size: 0.72rem; }
+        .update-banner-dismiss { font-size: 1.2rem; }
+    }
+
+    /* ── Search bar wrapper ────────────────────────────────── */
+    .search-bar-wrap {
+        position: sticky;
+        top: 0;
+        z-index: 1001;
+        background: rgba(255, 255, 255, 0.98);
+        backdrop-filter: blur(20px) saturate(200%);
+        -webkit-backdrop-filter: blur(20px) saturate(200%);
+        border-bottom: 1px solid rgba(0, 0, 0, 0.1);
+        padding: 12px 24px;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08), 
+                    0 1px 2px rgba(0, 0, 0, 0.04);
+        transition: all 0.3s ease;
+        flex-shrink: 0;
+    }
+
+    .search-bar-inner {
+        width: 100%;
+        margin: 0;
+    }
+
+    .header-nav-desktop {
+        padding: 0 10px;
+    }
+
+    .app-logo-text {
+        text-decoration: none !important;
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+        margin-right: 5px;
+        flex-shrink: 0;
+        cursor: pointer;
+    }
+    
+    .app-logo-text:hover {
+        transform: scale(1.05);
+    }
+
+    .logo-first {
+        color: #202124;
+        font-weight: 900;
+        font-size: 1.1rem;
+        letter-spacing: -0.03em;
+    }
+
+    .logo-last {
+        color: #1a73e8;
+        font-weight: 900;
+        font-size: 1.1rem;
+        letter-spacing: -0.03em;
+    }
+
+    .nav-link-btn {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 16px;
+        border-radius: 12px;
+        color: #5f6368;
+        font-weight: 700;
+        font-size: 0.9rem;
+        text-decoration: none;
+        transition: all 0.2s;
+    }
+
+    .nav-link-btn:hover {
+        background: #f1f3f4;
+        color: #1a1a2e;
+    }
+
+    .nav-link-btn.active {
+        background: #e8f0fe;
+        color: #1a73e8;
+        box-shadow: inset 0 0 0 1px rgba(26, 115, 232, 0.1);
+    }
+
+    .nav-link-btn i {
+        font-size: 1.1rem;
+    }
+
+    .search-container {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        border-radius: 20px;
+        background: #f8f9fa;
+        border: 1px solid rgba(0,0,0,0.06);
+        transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+        max-width: 600px;
+        box-shadow: 0 2px 4px rgba(0,0,0,0.02);
+    }
+
+    .search-container:focus-within {
+        background: #fff;
+        border-color: #1a73e8;
+        border-bottom-left-radius: 0;
+        border-bottom-right-radius: 0;
+        box-shadow: 0 8px 16px rgba(0,0,0,0.1);
+    }
+
+    .search-form {
+        display: flex;
+        align-items: center;
+        height: 44px;
+        padding: 0 4px;
+    }
+
+    .search-type-toggle {
+        display: flex;
+        align-items: center;
+        background: transparent;
+        font-size: 0.85rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.02em;
+        color: #555;
+        padding: 0 14px;
+        border-right: 1px solid rgba(0,0,0,0.1);
+        cursor: pointer;
+        height: 28px;
+        transition: color 0.2s;
+        flex-shrink: 0;
+    }
+    .search-type-toggle:hover { color: var(--primary); }
+    .search-type-toggle i { font-size: 1.1rem; }
+
+    .search-input-wrap {
+        display: flex;
+        align-items: center;
+        flex: 1;
+        position: relative;
+        padding: 0 12px;
+    }
+
+    .search-icon {
+        display: none; /* Icon is now part of toggle */
+    }
+
+    .search-input {
+        flex: 1;
+        border: none;
+        background: transparent;
+        outline: none;
+        font-size: 0.95rem;
+        color: #202124;
+        padding: 10px 0;
+    }
+
+    .clear-btn {
+        background: none;
+        border: none;
+        color: #bbb;
+        padding: 4px;
+        font-size: 1rem;
+        cursor: pointer;
+        transition: color 0.15s;
+    }
+    .clear-btn:hover { color: #888; }
+
+    .search-btn {
+        background: linear-gradient(135deg, #1a73e8 0%, #1557b0 100%);
+        color: #fff;
+        border: none;
+        border-radius: 999px;
+        padding: 0 18px;
+        font-size: 0.8rem;
+        font-weight: 700;
+        height: 34px;
+        margin-right: 5px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+        box-shadow: 0 2px 4px rgba(26, 115, 232, 0.2);
+        white-space: nowrap;
+        flex-shrink: 0;
+    }
+
+    .search-btn:hover {
+        background: linear-gradient(135deg, #185abc 0%, #104694 100%);
+        box-shadow: 0 4px 10px rgba(24, 90, 188, 0.3);
+        transform: translateY(-1px);
+    }
+
+    .search-btn:active {
+        transform: translateY(0);
+        box-shadow: 0 1px 2px rgba(0,0,0,0.1);
+    }
+
+    .search-btn i {
+        font-size: 1.05rem;
+    }
+
+    @@media (max-width: 576px) {
+        .search-btn {
+            width: 36px;
+            height: 36px;
+            padding: 0;
+            margin-right: 4px;
+        }
+    }
+
+    .random-btn {
+        flex-shrink: 0;
+        width: 44px;
+        height: 44px;
+        background: #f1f3f4;
+        color: #1a1a2e;
+        border: none;
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        transition: all 0.2s ease;
+    }
+
+    .random-btn:hover {
+        background: var(--primary);
+        color: #fff;
+        transform: rotate(15deg);
+    }
+
+    .sidebar-toggle-btn {
+        flex-shrink: 0;
+        width: 44px;
+        height: 44px;
+        background: #f1f3f4;
+        color: #1a1a2e;
+        border: none;
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        transition: all 0.2s ease;
+    }
+
+    .sidebar-toggle-btn:hover {
+        background: var(--primary);
+        color: #fff;
+    }
+
+    /* ── Dropdown ─────────────────────────────────────────── */
+    .search-overlay-dropdown {
+        position: absolute;
+        top: 100%;
+        left: 0;
+        right: 0;
+        background: #fff;
+        border-radius: 0 0 20px 20px;
+        box-shadow: 0 8px 16px rgba(0,0,0,0.1);
+        overflow: hidden;
+        border: 1px solid #e8eaed;
+        border-top: none;
+        max-height: 80vh;
+        overflow-y: auto;
+    }
+
+    .search-section-header {
+        background: #f8f9fa;
+        padding: 8px 16px;
+        font-size: 0.65rem;
+        font-weight: 800;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: #888;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+    }
+
+    .search-result-item {
+        display: flex;
+        align-items: center;
+        padding: 12px 16px;
+        cursor: pointer;
+        transition: background 0.1s;
+    }
+    .search-result-item:hover { background: #f1f3f4; }
+
+    .result-img {
+        width: 38px;
+        height: 54px;
+        background-size: cover;
+        background-position: center;
+        border-radius: 4px;
+        background-color: #eee;
+        flex-shrink: 0;
+    }
+
+    .btn-icon-ghost {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 30px;
+        height: 30px;
+        padding: 0;
+        border: none;
+        background: transparent;
+        color: #888;
+        border-radius: 6px;
+        transition: background 0.15s, color 0.15s;
+        opacity: 0;
+    }
+    .search-result-item:hover .btn-icon-ghost { opacity: 1; }
+    .btn-icon-ghost:hover { background: rgba(0,0,0,0.08); color: #333; }
+    .btn-icon-ghost:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    .search-backdrop {
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        z-index: 1000;
+        background: rgba(0,0,0,0.05);
+    }
+
+    @@media (max-width: 576px) {
+        .search-bar-wrap { padding: 6px 8px; }
+        .search-type-toggle { padding: 0 10px; border-right: none; }
+        .search-input-wrap { padding: 0 8px; }
+        .search-input { font-size: 0.9rem; }
+        .random-btn { width: 36px; height: 36px; font-size: 1rem; }
+        .search-overlay-dropdown { 
+            position: fixed;
+            top: 56px;
+            left: 10px;
+            right: 10px;
+            border-radius: 16px;
+            max-height: 70vh;
+        }
+    }
+
+    @@media (max-width: 380px) {
+        .search-type-toggle { padding: 0 6px; }
+        .search-input-wrap { padding: 0 4px; }
+        .search-btn { width: 32px; height: 32px; margin-right: 2px; }
+        .random-btn { width: 32px; height: 32px; }
+    }
+</style>
+
+@code {
+    private enum SearchMode { Multi, Person }
+    private SearchMode _searchMode = SearchMode.Multi;
+    
+    private string _searchText = "";
+    private string SearchText 
+    { 
+        get => _searchText; 
+        set 
+        { 
+            _searchText = value; 
+            _ = HandleSearchInput(); 
+        } 
+    }
+
+    private bool _isSidebarCollapsed = false;
+    private bool _showUpdateBanner = false;
+    private DotNetObjectReference<MainLayout>? _dotNetRef;
+    private bool _isOverlayOpen = false;
+    private bool _isSearching = false;
+
+    private class AutocompleteRes
+    {
+        public int Id { get; set; }
+        public string Title { get; set; } = "";
+        public string Subtitle { get; set; } = "";
+        public string Type { get; set; } = "";
+        public string ImageUrl { get; set; } = "";
+    }
+    private List<AutocompleteRes> _autocompleteResults = new();
+    private CancellationTokenSource? _searchCts;
+    private string _lastUri = "";
+    private int _openingInNewTab = 0;
+
+    private async Task OpenInNewTab(AutocompleteRes res)
+    {
+        if (_openingInNewTab != 0) return;
+        _openingInNewTab = res.Id;
+        StateHasChanged();
+        try
+        {
+            var details = await WatchlistSvc.GetTmdbDetailsByIdAsync(res.Id, res.Type);
+            if (!string.IsNullOrEmpty(details?.ImdbId))
+                await JS.InvokeVoidAsync("open", $"/movie/{details.ImdbId}", "_blank");
+        }
+        finally
+        {
+            _openingInNewTab = 0;
+            StateHasChanged();
+        }
+    }
+
+    private async Task HandleSearchInput()
+    {
+        if (string.IsNullOrWhiteSpace(SearchText))
+        {
+            _autocompleteResults.Clear();
+            StateHasChanged();
+            return;
+        }
+
+        _searchCts?.Cancel();
+        _searchCts = new();
+        var token = _searchCts.Token;
+
+        try
+        {
+            await Task.Delay(400, token);
+            _isSearching = true;
+            StateHasChanged();
+
+            if (_searchMode == SearchMode.Multi)
+            {
+                var apiRes = await WatchlistSvc.SearchTmdbMultiAsync(SearchText);
+                _autocompleteResults = apiRes.Take(8).Select(r => new AutocompleteRes
+                {
+                    Id = r.Id,
+                    Title = r.DisplayTitle,
+                    Subtitle = r.DisplayDate,
+                    Type = r.MediaType,
+                    ImageUrl = r.FullPosterUrl
+                }).ToList();
+            }
+            else
+            {
+                var apiRes = await WatchlistSvc.SearchTmdbPeopleAsync(SearchText);
+                _autocompleteResults = apiRes.Take(8).Select(r => new AutocompleteRes
+                {
+                    Id = r.Id,
+                    Title = r.Name,
+                    Subtitle = "Person",
+                    Type = "person",
+                    ImageUrl = "https://image.tmdb.org/t/p/w185" + r.ProfilePath
+                }).ToList();
+            }
+        }
+        catch (TaskCanceledException) { }
+        finally
+        {
+            _isSearching = false;
+            StateHasChanged();
+        }
+    }
+    private void CycleSearchMode()
+    {
+        _searchMode = _searchMode == SearchMode.Multi ? SearchMode.Person : SearchMode.Multi;
+        _ = HandleSearchInput();
+    }
+    private void HandleFocus()
+    {
+        OpenOverlay();
+    }
+
+    private void OpenOverlay()
+    {
+        if (!_isOverlayOpen)
+        {
+            _isOverlayOpen = true;
+            if (!NavManager.Uri.Contains("#search"))
+                NavManager.NavigateTo(NavManager.Uri + "#search");
+        }
+    }
+
+    private void CloseOverlay()
+    {
+        if (_isOverlayOpen)
+        {
+            _isOverlayOpen = false;
+            if (NavManager.Uri.Contains("#search") && !_isClosingFromNav)
+                _ = JS.InvokeVoidAsync("uiHelpers.historyBack");
+        }
+    }
+
+    private void ClearSearch()
+    {
+        SearchText = "";
+        _autocompleteResults.Clear();
+    }
+
+    private void QuickSearch(string query)
+    {
+        SearchText = query;
+        _isOverlayOpen = false;
+        PerformSearch();
+    }
+
+    private async Task HandleResultClick(AutocompleteRes res)
+    {
+        _isOverlayOpen = false;
+        if (res.Type == "person")
+        {
+            WatchlistSvc.AddToSearchHistory(res.Title);
+            await WatchlistSvc.OpenPersonProfileAsync(res.Id);
+        }
+        else
+        {
+            SearchText = "";
+            WatchlistSvc.AddToSearchHistory(res.Title);
+            await WatchlistSvc.ShowDetailsAsync(new TmdbSearchResultItem { Id = res.Id, MediaType = res.Type, Title = res.Title });
+        }
+        
+        if (NavManager.Uri.Contains("#search"))
+            _ = JS.InvokeVoidAsync("uiHelpers.historyBack");
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        _lastUri = NavManager.Uri;
+        WatchlistSvc.OnStateChanged += HandleWatchlistStateChanged;
+        NavManager.LocationChanged += HandleLocationChanged;
+        _wasAnyOpen = WatchlistSvc.IsModalOpen || WatchlistSvc.IsSidePanelOpen;
+        _ = WatchlistSvc.InitializeAsync();
+    }
+
+    private bool _wasAnyOpen;
+    private bool _isClosingFromNav = false;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            _dotNetRef = DotNetObjectReference.Create(this);
+            await JS.InvokeVoidAsync("registerUpdateCallback", _dotNetRef);
+            await AutoSync.EnsureStartedAsync();
+            await SupabaseAutoSync.StartAsync();
+            try { WatchlistSvc.PrimeIsMobileCache(await JS.InvokeAsync<bool>("uiHelpers.isMobile")); } catch { }
+        }
+    }
+
+    private void HandleWatchlistStateChanged()
+    {
+        bool isAnyOpen = WatchlistSvc.IsModalOpen || WatchlistSvc.IsSidePanelOpen;
+        if (isAnyOpen && !_wasAnyOpen)
+        {
+            if (!NavManager.Uri.Contains("#details"))
+                NavManager.NavigateTo(NavManager.Uri + "#details");
+        }
+        else if (!isAnyOpen && _wasAnyOpen)
+        {
+            if (NavManager.Uri.Contains("#details") && !_isClosingFromNav)
+                _ = JS.InvokeVoidAsync("uiHelpers.historyBack");
+        }
+        _wasAnyOpen = isAnyOpen;
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private void HandleLocationChanged(object? sender, LocationChangedEventArgs e)
+    {
+        var currentUri = NavManager.Uri;
+        var currentBase = currentUri.Split('#')[0].Split('?')[0];
+        var lastBase = _lastUri.Split('#')[0].Split('?')[0];
+
+        // Handle Search Overlay
+        if (_isOverlayOpen && !NavManager.Uri.Contains("#search"))
+        {
+            _isClosingFromNav = true;
+            _isOverlayOpen = false;
+            _isClosingFromNav = false;
+            StateHasChanged();
+        }
+
+        // Handle Details - Navigation behavior
+        // Modal (mobile): always close if #details hash is missing
+        if (WatchlistSvc.IsModalOpen && !NavManager.Uri.Contains("#details"))
+        {
+            _isClosingFromNav = true;
+            WatchlistSvc.CloseModal();
+            _isClosingFromNav = false;
+        }
+        // SidePanel (desktop): only close if hash was removed on the SAME page
+        else if (WatchlistSvc.IsSidePanelOpen && !NavManager.Uri.Contains("#details"))
+        {
+            if (currentBase == lastBase)
+            {
+                _isClosingFromNav = true;
+                WatchlistSvc.CloseSidePanel();
+                _isClosingFromNav = false;
+            }
+        }
+
+        _lastUri = currentUri;
+        StateHasChanged();
+    }
+
+    [Microsoft.JSInterop.JSInvokable]
+    public void OnUpdateAvailable()
+    {
+        _showUpdateBanner = true;
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private async Task ApplyUpdate() => await JS.InvokeVoidAsync("applyUpdate");
+
+    public void Dispose()
+    {
+        WatchlistSvc.OnStateChanged -= HandleWatchlistStateChanged;
+        NavManager.LocationChanged -= HandleLocationChanged;
+        _dotNetRef?.Dispose();
+    }
+
+    private void PerformSearch()
+    {
+        if (!string.IsNullOrWhiteSpace(SearchText))
+        {
+            _isOverlayOpen = false;
+            WatchlistSvc.AddToSearchHistory(SearchText);
+            var searchType = _searchMode == SearchMode.Person ? "person" : "multi";
+            NavManager.NavigateTo($"search/{Uri.EscapeDataString(SearchText)}?type={searchType}");
+        }
+    }
+}
