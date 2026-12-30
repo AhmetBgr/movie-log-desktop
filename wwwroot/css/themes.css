@@ -1,7 +1,7 @@
 /* Color themes.
    Every color in the app is written as var(--t-role, original color). A theme gives the roles a value; the "original"
    theme gives none, so the original colors show. To add a theme: copy a block and add its name to ThemePicker.razor.
-   Accent colors must be dark enough for white text. */
+   Accent colors, and the five colors that mark the library tabs, must be dark enough for white text. */
 
 /* A crisp, cool light theme */
 [data-theme="daylight"] {
@@ -14,6 +14,7 @@
     --t-success-text: #15703f; --t-success-soft: #dcf5e6; --t-success-line: #a5dfbd;
     --t-danger-text: #b42318; --t-danger-soft: #fde8e6; --t-danger-line: #f3b8b2;
     --t-warning-text: #92560a; --t-warning-soft: #fdf0d7; --t-warning-line: #efcf95;
+    --t-watchlist: #6c778d; --t-watched: #645ce0; --t-watching: #198667; --t-collections: #b16222; --t-ready: #227cb2;
 }
 
 /* Warm, like a printed programme */
@@ -27,6 +28,7 @@
     --t-success-text: #15703f; --t-success-soft: #dcf5e6; --t-success-line: #a5dfbd;
     --t-danger-text: #b42318; --t-danger-soft: #fde8e6; --t-danger-line: #f3b8b2;
     --t-warning-text: #92560a; --t-warning-soft: #fdf0d7; --t-warning-line: #efcf95;
+    --t-watchlist: #807563; --t-watched: #7e64ce; --t-watching: #2a8553; --t-collections: #9b6d31; --t-ready: #3a7ab7;
 }
 
 /* Dark navy with blue */
@@ -40,6 +42,7 @@
     --t-success-text: #5fd39a; --t-success-soft: #17362a; --t-success-line: #2c6349;
     --t-danger-text: #ff8f88; --t-danger-soft: #3d1f22; --t-danger-line: #7a3a3c;
     --t-warning-text: #f3b65c; --t-warning-soft: #3a2d17; --t-warning-line: #6e5526;
+    --t-watchlist: #6c778d; --t-watched: #6a62da; --t-watching: #1f8467; --t-collections: #ae6429; --t-ready: #297daf;
 }
 
 /* Near black with red */
@@ -53,6 +56,7 @@
     --t-success-text: #5fd39a; --t-success-soft: #17362a; --t-success-line: #2c6349;
     --t-danger-text: #ff8f88; --t-danger-soft: #3d1f22; --t-danger-line: #7a3a3c;
     --t-warning-text: #f3b65c; --t-warning-soft: #3a2d17; --t-warning-line: #6e5526;
+    --t-watchlist: #727293; --t-watched: #8062d8; --t-watching: #228750; --t-collections: #a36929; --t-ready: #307abf;
 }
 
 /* Deep forest green */
@@ -66,6 +70,7 @@
     --t-success-text: #5fd39a; --t-success-soft: #17362a; --t-success-line: #2c6349;
     --t-danger-text: #ff8f88; --t-danger-soft: #3d1f22; --t-danger-line: #7a3a3c;
     --t-warning-text: #f3b65c; --t-warning-soft: #3a2d17; --t-warning-line: #6e5526;
+    --t-watchlist: #607c71; --t-watched: #676cd3; --t-watching: #278560; --t-collections: #8d7429; --t-ready: #2d7f9d;
 }
 
 /* Dark plum with violet */
@@ -79,6 +84,105 @@
     --t-success-text: #5fd39a; --t-success-soft: #17362a; --t-success-line: #2c6349;
     --t-danger-text: #ff8f88; --t-danger-soft: #3d1f22; --t-danger-line: #7a3a3c;
     --t-warning-text: #f3b65c; --t-warning-soft: #3a2d17; --t-warning-line: #6e5526;
+    --t-watchlist: #7e7091; --t-watched: #7664d8; --t-watching: #21846b; --t-collections: #ab652b; --t-ready: #2f79ba;
+}
+
+/* Soft green, light */
+[data-theme="sage"] {
+    color-scheme: light;
+    --t-bg: #f1f5ee; --t-bg-soft: #f7faf5; --t-surface: #fdfefc; --t-raised: #e4ebdf;
+    --t-line: #d3decd; --t-line-strong: #aebfa6;
+    --t-text: #1f2b20; --t-text-2: #445343; --t-text-3: #566655; --t-faint: #748472;
+    --t-ink: #2b3b2c; --t-accent: #3f7446; --t-accent-strong: #2f5835; --t-accent-soft: #e0eedf; --t-accent-line: #b3d0b3; --t-accent-text: #37683e;
+    --t-surface-rgb: 253, 254, 252; --t-accent-rgb: 63, 116, 70; --t-shade: 31, 43, 32;
+    --t-success-text: #15703f; --t-success-soft: #dcf5e6; --t-success-line: #a5dfbd;
+    --t-danger-text: #b42318; --t-danger-soft: #fde8e6; --t-danger-line: #f3b8b2;
+    --t-warning-text: #92560a; --t-warning-soft: #fdf0d7; --t-warning-line: #efcf95;
+    --t-watchlist: #697c60; --t-watched: #686dcd; --t-watching: #2c855d; --t-collections: #8b742e; --t-ready: #317f94;
+}
+
+/* Pale pink with rose */
+[data-theme="blossom"] {
+    color-scheme: light;
+    --t-bg: #fbf1f3; --t-bg-soft: #fdf7f8; --t-surface: #fffdfd; --t-raised: #f4e3e8;
+    --t-line: #ebd3da; --t-line-strong: #d3a9b6;
+    --t-text: #33202a; --t-text-2: #5f4450; --t-text-3: #735662; --t-faint: #927380;
+    --t-ink: #46303a; --t-accent: #c2386a; --t-accent-strong: #982950; --t-accent-soft: #fbdfe8; --t-accent-line: #f0b3c7; --t-accent-text: #ad2e5c;
+    --t-surface-rgb: 255, 253, 253; --t-accent-rgb: 194, 56, 106; --t-shade: 51, 32, 42;
+    --t-success-text: #15703f; --t-success-soft: #dcf5e6; --t-success-line: #a5dfbd;
+    --t-danger-text: #b42318; --t-danger-soft: #fde8e6; --t-danger-line: #f3b8b2;
+    --t-warning-text: #92560a; --t-warning-soft: #fdf0d7; --t-warning-line: #efcf95;
+    --t-watchlist: #8e6d77; --t-watched: #8062d8; --t-watching: #228750; --t-collections: #a56729; --t-ready: #307abf;
+}
+
+/* Pale violet, light */
+[data-theme="lilac"] {
+    color-scheme: light;
+    --t-bg: #f3f1fb; --t-bg-soft: #f9f8fd; --t-surface: #fefeff; --t-raised: #e8e4f6;
+    --t-line: #dad4ee; --t-line-strong: #b8aed8;
+    --t-text: #241f38; --t-text-2: #4b4468; --t-text-3: #5f5880; --t-faint: #7f78a0;
+    --t-ink: #342d50; --t-accent: #6d4bd1; --t-accent-strong: #5436ab; --t-accent-soft: #eae3fc; --t-accent-line: #cabcf3; --t-accent-text: #5f3fc0;
+    --t-surface-rgb: 254, 254, 255; --t-accent-rgb: 109, 75, 209; --t-shade: 36, 31, 56;
+    --t-success-text: #15703f; --t-success-soft: #dcf5e6; --t-success-line: #a5dfbd;
+    --t-danger-text: #b42318; --t-danger-soft: #fde8e6; --t-danger-line: #f3b8b2;
+    --t-warning-text: #92560a; --t-warning-soft: #fdf0d7; --t-warning-line: #efcf95;
+    --t-watchlist: #7a7293; --t-watched: #7062da; --t-watching: #1f846b; --t-collections: #ae6429; --t-ready: #2b7bb6;
+}
+
+/* Muted blue-gray, softer than black */
+[data-theme="arctic"] {
+    color-scheme: dark;
+    --t-bg: #242933; --t-bg-soft: #292f3a; --t-surface: #2e3440; --t-raised: #3b4252;
+    --t-line: #434c5e; --t-line-strong: #66718a;
+    --t-text: #eceff4; --t-text-2: #d8dee9; --t-text-3: #aab4c6; --t-faint: #8c97ab;
+    --t-ink: #4c566a; --t-accent: #4c72a8; --t-accent-strong: #3a5a88; --t-accent-soft: #33435c; --t-accent-line: #54719a; --t-accent-text: #9cc3e8;
+    --t-surface-rgb: 46, 52, 64; --t-accent-rgb: 76, 114, 168; --t-shade: 255, 255, 255;
+    --t-success-text: #5fd39a; --t-success-soft: #17362a; --t-success-line: #2c6349;
+    --t-danger-text: #ff8f88; --t-danger-soft: #3d1f22; --t-danger-line: #7a3a3c;
+    --t-warning-text: #f3b65c; --t-warning-soft: #3a2d17; --t-warning-line: #6e5526;
+    --t-watchlist: #6c768d; --t-watched: #716dba; --t-watching: #3d826e; --t-collections: #87753f; --t-ready: #487c99;
+}
+
+/* Dark brown with orange */
+[data-theme="ember"] {
+    color-scheme: dark;
+    --t-bg: #1a1210; --t-bg-soft: #20160f; --t-surface: #281b17; --t-raised: #382721;
+    --t-line: #47322a; --t-line-strong: #6e5044;
+    --t-text: #f8ece6; --t-text-2: #dccabf; --t-text-3: #b8a094; --t-faint: #947d72;
+    --t-ink: #533b32; --t-accent: #c2500f; --t-accent-strong: #983c08; --t-accent-soft: #45230f; --t-accent-line: #85431c; --t-accent-text: #ffab78;
+    --t-surface-rgb: 40, 27, 23; --t-accent-rgb: 194, 80, 15; --t-shade: 255, 255, 255;
+    --t-success-text: #5fd39a; --t-success-soft: #17362a; --t-success-line: #2c6349;
+    --t-danger-text: #ff8f88; --t-danger-soft: #3d1f22; --t-danger-line: #7a3a3c;
+    --t-warning-text: #f3b65c; --t-warning-soft: #3a2d17; --t-warning-line: #6e5526;
+    --t-watchlist: #887269; --t-watched: #7e5ede; --t-watching: #1c874c; --t-collections: #a16b21; --t-ready: #1f8197;
+}
+
+/* Deep teal */
+[data-theme="lagoon"] {
+    color-scheme: dark;
+    --t-bg: #0a191d; --t-bg-soft: #0d1f24; --t-surface: #10262c; --t-raised: #19363e;
+    --t-line: #23464f; --t-line-strong: #41707b;
+    --t-text: #e4f3f5; --t-text-2: #b5d0d5; --t-text-3: #8dadb3; --t-faint: #6d8d94;
+    --t-ink: #28505a; --t-accent: #0b7f93; --t-accent-strong: #07606f; --t-accent-soft: #0b3a44; --t-accent-line: #1b6674; --t-accent-text: #63d3e6;
+    --t-surface-rgb: 16, 38, 44; --t-accent-rgb: 11, 127, 147; --t-shade: 255, 255, 255;
+    --t-success-text: #5fd39a; --t-success-soft: #17362a; --t-success-line: #2c6349;
+    --t-danger-text: #ff8f88; --t-danger-soft: #3d1f22; --t-danger-line: #7a3a3c;
+    --t-warning-text: #f3b65c; --t-warning-soft: #3a2d17; --t-warning-line: #6e5526;
+    --t-watchlist: #637a80; --t-watched: #6362da; --t-watching: #1f8662; --t-collections: #8e7321; --t-ready: #277da5;
+}
+
+/* Black with gold */
+[data-theme="marquee"] {
+    color-scheme: dark;
+    --t-bg: #12100b; --t-bg-soft: #17140e; --t-surface: #1f1b13; --t-raised: #2d271b;
+    --t-line: #3a3324; --t-line-strong: #5e533b;
+    --t-text: #f6f0e0; --t-text-2: #d6cbb0; --t-text-3: #ab9f83; --t-faint: #887d64;
+    --t-ink: #453c29; --t-accent: #8f670c; --t-accent-strong: #6e4e06; --t-accent-soft: #38290a; --t-accent-line: #6d5319; --t-accent-text: #e8c15c;
+    --t-surface-rgb: 31, 27, 19; --t-accent-rgb: 143, 103, 12; --t-shade: 255, 255, 255;
+    --t-success-text: #5fd39a; --t-success-soft: #17362a; --t-success-line: #2c6349;
+    --t-danger-text: #ff8f88; --t-danger-soft: #3d1f22; --t-danger-line: #7a3a3c;
+    --t-warning-text: #f3b65c; --t-warning-soft: #3a2d17; --t-warning-line: #6e5526;
+    --t-watchlist: #7e7561; --t-watched: #8062d8; --t-watching: #228750; --t-collections: #9b6e27; --t-ready: #268196;
 }
 
 /* Lets the picker show the original colors while another theme is on */
@@ -122,7 +226,7 @@ html[data-theme]:not([data-theme="original"]) {
 
     /* One look for everything that is switched on */
     & .tb-btn.active:not(.sorted) { background: var(--t-accent) !important; border-color: var(--t-accent) !important; color: #fff !important; }
-    & .disc-tab.active { background: var(--t-accent) !important; border-color: var(--t-accent) !important; color: #fff !important; box-shadow: none !important; }
+    & .disc-tab.active:not([data-tab]) { background: var(--t-accent) !important; border-color: var(--t-accent) !important; color: #fff !important; box-shadow: none !important; }
     & .hero-section { --t-warning-text: #f5b942; } /* the film banner is dark in every theme */
     & ::selection { background: rgba(var(--t-accent-rgb), .35); }
 

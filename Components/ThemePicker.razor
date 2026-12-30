@@ -1,20 +1,24 @@
 @inject IJSRuntime JS
 
 <div class="theme-picker">
-    <button type="button" class="random-btn shadow-sm" title="Color theme" aria-expanded="@_open" @onclick="ToggleAsync">
+    <button type="button" class="random-btn shadow-sm" title="Color theme" aria-expanded="@(_open ? "true" : "false")" @onclick="ToggleAsync">
         <i class="bi bi-palette-fill"></i>
     </button>
     @if (_open)
     {
         <div class="theme-backdrop" @onclick="() => _open = false"></div>
         <div class="theme-menu" @onkeydown="e => { if (e.Key == Escape) _open = false; }">
-            @foreach (var (id, name) in Themes)
+            @foreach (var (group, themes) in Themes)
             {
-                <button type="button" class="theme-choice @(_current == id ? "chosen" : "")" aria-pressed="@(_current == id)" @onclick="() => ChooseAsync(id)">
-                    @* data-theme here gives the preview that theme's own colors *@
-                    <span class="theme-preview" data-theme="@id"><span><i></i><i></i></span><b></b></span>
-                    <span>@name</span>
-                </button>
+                <div class="theme-group">@group</div>
+                @foreach (var (id, name) in themes)
+                {
+                    <button type="button" class="theme-choice @(_current == id ? "chosen" : "")" aria-pressed="@(_current == id)" @onclick="() => ChooseAsync(id)">
+                        @* data-theme here gives the preview that theme's own colors *@
+                        <span class="theme-preview" data-theme="@id"><span><i></i><i></i></span><b></b></span>
+                        <span>@name</span>
+                    </button>
+                }
             }
         </div>
     }
@@ -23,8 +27,11 @@
 @code {
     private const string Escape = "Escape";
     // The colors are in wwwroot/css/themes.css
-    private static readonly (string Id, string Name)[] Themes =
-        [("original", "Original"), ("daylight", "Daylight"), ("paper", "Paper"), ("midnight", "Midnight"), ("cinema", "Cinema"), ("evergreen", "Evergreen"), ("velvet", "Velvet")];
+    private static readonly (string Group, (string Id, string Name)[] Themes)[] Themes =
+    [
+        ("Light", [("original", "Original"), ("daylight", "Daylight"), ("paper", "Paper"), ("sage", "Sage"), ("blossom", "Blossom"), ("lilac", "Lilac")]),
+        ("Dark", [("midnight", "Midnight"), ("arctic", "Arctic"), ("cinema", "Cinema"), ("ember", "Ember"), ("evergreen", "Evergreen"), ("lagoon", "Lagoon"), ("velvet", "Velvet"), ("marquee", "Marquee")])
+    ];
 
     private bool _open;
     private string _current = "original";

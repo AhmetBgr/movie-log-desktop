@@ -8,9 +8,9 @@
 .ready-poster img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .ready-noposter { height: 100%; display: flex; align-items: center; justify-content: center; font-size: 2.4rem; color: var(--t-accent-text, #9aa3af); }
 .ready-status, .ready-count { position: absolute; padding: 2px 8px; border-radius: 6px; color: #fff; font-size: .68rem; font-weight: 700; }
-.ready-status { top: 6px; left: 6px; background: #64748b; }
-.ready-status-watched { background: var(--t-accent, #6366f1); }
-.ready-status-watching { background: #10b981; }
+.ready-status { top: 6px; left: 6px; background: var(--t-watchlist, #64748b); }
+.ready-status-watched { background: var(--t-watched, #6366f1); }
+.ready-status-watching { background: var(--t-watching, #10b981); }
 .ready-count { right: 6px; bottom: 12px; background: rgba(15, 18, 25, .78); }
 .ready-title { margin-top: 7px; font-size: .86rem; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ready-meta { font-size: .74rem; color: var(--t-accent-text, #6c757d); }
@@ -83,9 +83,9 @@
 .ready-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 8px; color: var(--t-text-3, #888); font-size: .89rem; }
 .ready-type { padding: 2px 7px; border-radius: 4px; background: var(--t-raised, #e8e8e8); color: var(--t-text-2, #444); font-size: .65rem; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
 .ready-type-tv { background: var(--t-accent-soft, #dbeafe); color: var(--t-accent-text, #1d4ed8); }
-.ready-lib-pending { background: #64748b; color: #fff; }
-.ready-lib-watching { background: #10b981; color: #fff; }
-.ready-lib-watched { background: var(--t-accent, #6366f1); color: #fff; }
+.ready-lib-pending { background: var(--t-watchlist, #64748b); color: #fff; }
+.ready-lib-watching { background: var(--t-watching, #10b981); color: #fff; }
+.ready-lib-watched { background: var(--t-watched, #6366f1); color: #fff; }
 .ready-card .ready-type { padding: 2px 5px; font-size: .61rem; letter-spacing: 0; }
 .ready-card .ready-rest { gap: 4px; }
 .ready-card .ready-rating { min-width: 25px; height: 21px; padding: 0 3px; font-size: .74rem; line-height: 21px; }
