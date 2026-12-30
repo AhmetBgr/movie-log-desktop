@@ -1,10 +1,11 @@
 using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Forms.Integration;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Microsoft.AspNetCore.Components.Web;
-using Microsoft.AspNetCore.Components.WebView.Wpf;
+using Microsoft.AspNetCore.Components.WebView.WindowsForms;
 
 namespace MyPrivateWatchlist.Desktop;
 
@@ -34,9 +35,12 @@ public class AppWindow : Window
                     icon.Handle, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
         }
 
-        _view = new BlazorWebView { HostPage = "wwwroot/index.html", StartPath = startPath, Services = services };
-        _view.RootComponents.Add(new RootComponent { Selector = "#app", ComponentType = typeof(App) });
-        _view.RootComponents.Add(new RootComponent { Selector = "head::after", ComponentType = typeof(HeadOutlet) });
+        // The Windows Forms view, because it draws straight to the window. The WPF one copies the page into the
+        // window as an image, over and over, which keeps the CPU busy even when nothing changes.
+        System.Windows.Forms.WindowsFormsSynchronizationContext.AutoInstall = false;
+        _view = new BlazorWebView { HostPage = "wwwroot/index.html", StartPath = startPath, Services = services, Dock = System.Windows.Forms.DockStyle.Fill };
+        _view.RootComponents.Add(new RootComponent("#app", typeof(App), null));
+        _view.RootComponents.Add(new RootComponent("head::after", typeof(HeadOutlet), null));
         _view.BlazorWebViewInitializing += (_, e) => e.UserDataFolder = AppPaths.WebView;
         _view.BlazorWebViewInitialized += (_, e) =>
         {
@@ -63,10 +67,11 @@ public class AppWindow : Window
                 Dispatcher.InvokeAsync(() => new AppWindow(services, path).Show());
             };
         };
-        Content = _view;
+        var host = new WindowsFormsHost { Child = _view };
+        Content = host;
 
         if (isMain) Closing += (_, _) => { memory.ReadSize(this); memory.Save(); };
-        Closed += async (_, _) => await _view.DisposeAsync();
+        Closed += (_, _) => host.Dispose(); // also disposes the view
     }
 
     private void ApplyTheme()

@@ -61,7 +61,7 @@ public static class Program
     private static ServiceProvider BuildServices()
     {
         var services = new ServiceCollection();
-        services.AddWpfBlazorWebView();
+        services.AddWindowsFormsBlazorWebView();
         services.AddLogging();
         services.AddSingleton<IConfiguration>(new ConfigurationBuilder()
             .SetBasePath(AppContext.BaseDirectory)

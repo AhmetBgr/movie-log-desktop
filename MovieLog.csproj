@@ -4,6 +4,7 @@
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
     <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
     <AssemblyName>MovieLog</AssemblyName>
     <RootNamespace>MyPrivateWatchlist</RootNamespace>
     <ApplicationIcon>Desktop\app.ico</ApplicationIcon>
@@ -19,14 +20,17 @@
   <ItemGroup>
     <PackageReference Include="Blazor-ApexCharts" Version="8.0.0" />
     <PackageReference Include="CsvHelper" Version="33.1.0" />
-    <PackageReference Include="Microsoft.AspNetCore.Components.WebView.Wpf" Version="10.0.130" />
-    <!-- Patched versions; the WPF package only asks for 10.0.0 -->
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebView.WindowsForms" Version="10.0.130" />
+    <!-- Patched versions; the WindowsForms package only asks for 10.0.0 -->
     <PackageReference Include="Microsoft.AspNetCore.Components.WebView" Version="10.0.16" />
   </ItemGroup>
 
   <!-- UseWPF removes these from the implicit usings -->
   <ItemGroup>
     <Using Include="System.IO" />
+    <!-- Same names as in WPF; only the page view comes from Windows Forms -->
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
     <Using Include="System.Net.Http" />
     <Using Include="Microsoft.Extensions.Configuration" />
     <Using Include="Microsoft.Extensions.Logging" />
