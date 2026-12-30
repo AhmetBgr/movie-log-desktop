@@ -123,7 +123,7 @@
         else if (_view == "card")
         {
             <div class="ready-list card-list-frame">
-                @foreach (var (title, item) in titles.Take(_pageSize))
+                @foreach (var (title, item) in titles)
                 {
                     <div class="ready-item card-row" @key="title.Id">
                         <div class="ready-main">
@@ -188,7 +188,7 @@
         else
         {
             <div class="ready-grid">
-                @foreach (var (title, item) in titles.Take(_pageSize))
+                @foreach (var (title, item) in titles)
                 {
                     <div class="ready-card" @key="title.Id">
                         @Poster(title, item)
@@ -226,10 +226,6 @@
                     </div>
                 }
             </div>
-        }
-        @if (_view != "table" && titles.Count > _pageSize)
-        {
-            <div class="text-center py-3"><button class="btn btn-outline-secondary" @onclick="() => _pageSize += PageSize">Show more</button></div>
         }
     </div>
 </div>
@@ -449,13 +445,11 @@
 
     private static readonly (ReadyCategory, string)[] Categories =
         [(ReadyCategory.Movie, "Movies"), (ReadyCategory.Tv, "TV"), (ReadyCategory.Unknown, "Unknown")];
-    private const int PageSize = 60;
     private static readonly (string Id, string Label)[] Filters = [("all", "All"), ("movie", "Movies"), ("tv", "TV"), ("unknown", "Unknown"), ("started", "Continue"), ("unwatched", "Not watched")];
     private static readonly (string Id, string Label, string Icon)[] Sorts =
         [("added", "Newest", "bi-clock-history"), ("title", "Title", "bi-sort-alpha-down"), ("year", "Year", "bi-sort-numeric-up-alt")];
 
     private string _search = "", _filter = "all", _sort = "added";
-    private int _pageSize = PageSize;
     private bool _showFolders;
     private string? _message, _adding, _listedId;
     private ReadyTitle? _fixing;
