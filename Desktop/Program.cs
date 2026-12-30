@@ -3,6 +3,7 @@ using System.Windows;
 using ApexCharts;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using MyPrivateWatchlist.Models;
 using MyPrivateWatchlist.Services;
 
 namespace MyPrivateWatchlist.Desktop;
@@ -27,6 +28,11 @@ public static class Program
         CultureInfo.DefaultThreadCurrentUICulture = CultureInfo.CurrentUICulture = culture;
 
         Directory.CreateDirectory(AppPaths.Data);
+
+        BrowserWarmup.Start();
+        // The library is read while the window and the page are still starting. WatchlistService picks it up.
+        LocalStorageService.PreloadCompressed<List<WatchlistItemSlim>>("my_movie_list_slim");
+        LocalStorageService.PreloadCompressed<Dictionary<string, WatchlistItemDetails>>("my_movie_details");
 
         var app = new Application { ShutdownMode = ShutdownMode.OnLastWindowClose };
         app.DispatcherUnhandledException += (_, e) =>

@@ -12,6 +12,7 @@ public class LocalStorageService
 {
     private const string Extension = ".dat";
     private static readonly object Gate = new();
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Task> Preloaded = new();
 
     private static string PathFor(string key) => Path.Combine(AppPaths.Data, Uri.EscapeDataString(key) + Extension);
 
@@ -34,6 +35,7 @@ public class LocalStorageService
             Directory.CreateDirectory(AppPaths.Data);
             File.WriteAllText(temp, value);
             File.Move(temp, path, overwrite: true);
+            Preloaded.TryRemove(key, out _);
         }
     }
 
@@ -60,7 +62,7 @@ public class LocalStorageService
             foreach (var (key, value) in items)
                 if (!IsThisPcOnly(key)) Write(key, value);
             foreach (var key in Keys())
-                if (!items.ContainsKey(key) && !IsThisPcOnly(key)) File.Delete(PathFor(key));
+                if (!items.ContainsKey(key) && !IsThisPcOnly(key)) RemoveAsync(key);
         }
         return Task.CompletedTask;
     }
@@ -93,12 +95,18 @@ public class LocalStorageService
         return Task.CompletedTask;
     }
 
+    /// <summary>Starts reading a value on another thread, for the first <see cref="GetCompressedAsync"/> of that key.</summary>
+    public static void PreloadCompressed<T>(string key) => Preloaded[key] = Task.Run(() => ReadCompressed<T>(key));
+
     public Task<T?> GetCompressedAsync<T>(string key)
+        => Preloaded.TryRemove(key, out var task) && task is Task<T?> preloaded ? preloaded : Task.FromResult(ReadCompressed<T>(key));
+
+    private static T? ReadCompressed<T>(string key)
     {
         var compressed = Read(key);
-        if (string.IsNullOrEmpty(compressed)) return Task.FromResult<T?>(default);
-        try { return Task.FromResult(JsonSerializer.Deserialize<T>(Decompress(compressed))); }
-        catch (Exception ex) when (ex is JsonException or FormatException or InvalidDataException) { return Task.FromResult<T?>(default); }
+        if (string.IsNullOrEmpty(compressed)) return default;
+        try { return JsonSerializer.Deserialize<T>(Decompress(compressed)); }
+        catch (Exception ex) when (ex is JsonException or FormatException or InvalidDataException) { return default; }
     }
 
     public async Task<List<T>> GetCompressedListAsync<T>(string key)
@@ -109,7 +117,11 @@ public class LocalStorageService
 
     public Task RemoveAsync(string key)
     {
-        lock (Gate) File.Delete(PathFor(key));
+        lock (Gate)
+        {
+            File.Delete(PathFor(key));
+            Preloaded.TryRemove(key, out _);
+        }
         return Task.CompletedTask;
     }
 

@@ -41,6 +41,7 @@ public class AppWindow : Window
         _view.BlazorWebViewInitialized += (_, e) =>
         {
             AnyStarted = true;
+            BrowserWarmup.Finish();
             e.WebView.DefaultBackgroundColor = System.Drawing.ColorTranslator.FromHtml(memory.Background);
             e.WebView.ZoomFactor = memory.Zoom;
             e.WebView.ZoomFactorChanged += (_, _) => { memory.Zoom = e.WebView.ZoomFactor; memory.Save(); };
