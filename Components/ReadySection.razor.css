@@ -14,7 +14,21 @@
 .ready-count { right: 6px; bottom: 12px; background: rgba(15, 18, 25, .78); }
 .ready-title { margin-top: 7px; font-size: .86rem; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ready-meta { font-size: .74rem; color: #6c757d; }
-.ready-actions { display: flex; gap: 3px; margin-top: 5px; }
+.ready-actions { display: flex; gap: 3px; }
+
+/* Information that makes room for the buttons while the mouse is on the title. Both share one spot, so nothing moves. */
+.ready-swap { display: grid; margin-top: 5px; }
+.ready-swap > * { grid-area: 1 / 1; min-width: 0; transition: opacity .15s; }
+.ready-rest { display: flex; align-items: center; gap: 5px; overflow: hidden; color: #6c757d; font-size: .74rem; white-space: nowrap; }
+.ready-swap .ready-rest { pointer-events: none; } /* it stays in place while faded out and would catch the clicks */
+.ready-swap .ready-actions { position: relative; z-index: 1; opacity: 0; }
+.ready-card:hover .ready-actions, .ready-item:hover .ready-actions, .ready-swap:focus-within .ready-actions { opacity: 1; }
+.ready-card:hover .ready-rest, .ready-item:hover .ready-rest, .ready-swap:focus-within .ready-rest { opacity: 0; }
+/* Without a mouse there is no hover, so both are shown */
+@media (hover: none) {
+    .ready-swap { display: block; }
+    .ready-swap .ready-actions, .ready-swap .ready-rest { opacity: 1 !important; }
+}
 .ready-actions button { height: 28px; min-width: 25px; padding: 0 4px; border: 0; border-radius: 7px; background: #eceff4; color: #3f4a57; font-size: .78rem; }
 .ready-actions button:hover { background: #dde2ea; }
 .ready-overlay { position: fixed; inset: 0; z-index: 2200; display: flex; align-items: center; justify-content: center; padding: 24px; background: rgba(10, 14, 24, .55); }
@@ -30,6 +44,7 @@
 .toolbar-primary .tb-search-wrap { min-width: 150px; }
 
 /* Play button, the same style as Search in the top bar */
+.ready-actions button, .ready-row-play, .ready-row-files { cursor: pointer; user-select: none; }
 .ready-actions .ready-play, .ready-row-play { display: inline-flex; align-items: center; justify-content: center; border: 0; background: linear-gradient(135deg, #1a73e8 0%, #1557b0 100%); color: #fff; box-shadow: 0 2px 5px rgba(26, 115, 232, .28); transition: background .15s, box-shadow .15s, transform .15s, opacity .15s; }
 .ready-actions .ready-play:hover, .ready-row-play:hover { background: linear-gradient(135deg, #2b82f6 0%, #1a63c6 100%); box-shadow: 0 4px 11px rgba(26, 115, 232, .42); }
 .ready-actions .ready-play:active, .ready-row-play:active { transform: scale(.95); }
@@ -71,11 +86,16 @@
 .ready-lib-pending { background: #64748b; color: #fff; }
 .ready-lib-watching { background: #10b981; color: #fff; }
 .ready-lib-watched { background: #6366f1; color: #fff; }
-.ready-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: 7px; }
-.ready-foot .ready-actions { margin-top: 0; gap: 5px; }
+.ready-card .ready-type { padding: 2px 5px; font-size: .61rem; letter-spacing: 0; }
+.ready-card .ready-rest { gap: 4px; }
+.ready-card .ready-rating { min-width: 25px; height: 21px; padding: 0 3px; font-size: .74rem; line-height: 21px; }
+.ready-file { overflow: hidden; text-overflow: ellipsis; }
+.ready-foot { margin-top: 7px; }
+.ready-foot .ready-rest { flex-wrap: wrap; gap: 3px 8px; color: #888; font-size: .89rem; }
+.ready-foot .ready-actions { gap: 5px; }
 .ready-foot .ready-actions button { height: 30px; min-width: 32px; font-size: .84rem; }
-.ready-rating { min-width: 30px; height: 30px; padding: 0 4px; border-radius: 6px; color: #fff; font-size: .8rem; font-weight: 800; line-height: 30px; text-align: center; }
-.ready-progress { color: #c2570c; font-size: .8rem; font-weight: 600; }
+.ready-rating { flex-shrink: 0; min-width: 28px; height: 24px; padding: 0 4px; border-radius: 6px; color: #fff; font-size: .78rem; font-weight: 800; line-height: 24px; text-align: center; }
+.ready-progress { overflow: hidden; text-overflow: ellipsis; color: #c2570c; font-weight: 600; }
 .ready-plot { margin: 0; padding: 6px 14px 8px; color: #475569; font-size: 15.2px; line-height: 1.6; overflow-wrap: anywhere; user-select: text; }
 @media (max-width: 768px) {
     .ready-row-play { left: -14px; }

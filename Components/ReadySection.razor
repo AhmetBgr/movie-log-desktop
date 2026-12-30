@@ -149,25 +149,27 @@
                                     {
                                         <b class="ready-type ready-lib-@item.Status.ToString().ToLowerInvariant()">@StatusLabel(item.Status)</b>
                                     }
-                                    @foreach (var fact in Facts(title))
-                                    {
-                                        <span>@fact</span>
-                                    }
-                                    @foreach (var tag in MediaNameParser.QualityTags(Ready.NextUp(title).Path))
-                                    {
-                                        <b class="ready-type">@tag</b>
-                                    }
                                 </div>
-                                <div class="ready-foot">
-                                    @if (item?.Rating20 is { } rating)
-                                    {
-                                        <span class="ready-rating" title="Your rating" style="background:@Visuals.GetRatingColor(rating)">@rating</span>
-                                    }
+                                <div class="ready-foot ready-swap">
+                                    <div class="ready-rest">
+                                        @if (item?.Rating20 is { } rating)
+                                        {
+                                            <span class="ready-rating" title="Your rating" style="background:@Visuals.GetRatingColor(rating)">@rating</span>
+                                        }
+                                        @if (ProgressText(title) is { } text)
+                                        {
+                                            <span class="ready-progress">@text</span>
+                                        }
+                                        @foreach (var fact in Facts(title))
+                                        {
+                                            <span>@fact</span>
+                                        }
+                                        @foreach (var tag in MediaNameParser.QualityTags(Ready.NextUp(title).Path))
+                                        {
+                                            <b class="ready-type">@tag</b>
+                                        }
+                                    </div>
                                     @Actions(title, item, true)
-                                    @if (ProgressText(title) is { } text)
-                                    {
-                                        <span class="ready-progress">@text</span>
-                                    }
                                 </div>
                             </div>
                         </div>
@@ -192,7 +194,35 @@
                         @Poster(title, item)
                         <div class="ready-title" title="@title.Title">@title.Title</div>
                         <div class="ready-meta">@title.Year @(title.Year != "" ? "·" : "") @FormatSize(title.Size)</div>
-                        @Actions(title, item, false)
+                        <div class="ready-swap">
+                            <div class="ready-rest">
+                                @if (item?.Rating20 is { } rating)
+                                {
+                                    <span class="ready-rating" title="Your rating" style="background:@Visuals.GetRatingColor(rating)">@rating</span>
+                                }
+                                @if (ProgressText(title) is { } text)
+                                {
+                                    <span class="ready-progress" title="@text">@text</span>
+                                }
+                                else
+                                {
+                                    var tags = MediaNameParser.QualityTags(Ready.NextUp(title).Path);
+                                    @if (title.Match?.Runtime is { } minutes)
+                                    {
+                                        <span>@(minutes < 60 ? $"{minutes}m" : $"{minutes / 60}h {minutes % 60}m")</span>
+                                    }
+                                    else if (tags.Count == 0 && item?.Rating20 == null)
+                                    {
+                                        <span class="ready-file" title="@Ready.NextUp(title).Name">@Ready.NextUp(title).Name</span>
+                                    }
+                                    @foreach (var tag in tags)
+                                    {
+                                        <b class="ready-type">@tag</b>
+                                    }
+                                }
+                            </div>
+                            @Actions(title, item, false)
+                        </div>
                     </div>
                 }
             </div>
