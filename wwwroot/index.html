@@ -93,30 +93,39 @@
 
 <body>
     <script>
-        // Links a browser would open in a new tab: other sites go to the default browser (WebView does that),
-        // pages of this app open in a new app window (see AppWindow.cs).
+        // Links a browser would open in a new tab: pages of this app and other sites open as tabs of the window,
+        // and Shift+click opens a page of this app in its own window (see AppTab.cs).
         (function () {
-            function openWindow(url) {
-                window.chrome.webview.postMessage("movielog:open:" + url.pathname + url.search + url.hash);
+            // The web version has the same pages, and "Open on" links can point to it: those open here instead
+            var webVersion = "https://ahmetbgr.github.io/movie-log/";
+            // False for links that are for other programs, like mailto:
+            function openTab(url, ownWindow) {
+                if (url.href.toLowerCase().startsWith(webVersion)) url = new URL("/" + url.href.slice(webVersion.length), location.origin);
+                var isApp = url.origin === location.origin;
+                if (!isApp && !/^https?:$/.test(url.protocol)) return false;
+                window.chrome.webview.postMessage(isApp
+                    ? (ownWindow ? "movielog:window:" : "movielog:open:") + url.pathname + url.search + url.hash
+                    : "movielog:open:" + url.href);
+                return true;
             }
             var nativeOpen = window.open;
             window.open = function (href) {
                 var url = new URL(href, document.baseURI);
-                if (url.origin !== location.origin) return nativeOpen.apply(window, arguments);
-                openWindow(url);
-                return null;
+                return openTab(url) ? null : nativeOpen.apply(window, arguments);
             };
             function onClick(e) {
                 var link = e.target && e.target.closest ? e.target.closest("a[href]") : null;
                 if (!link || link.hasAttribute("download")) return;
                 var newTab = e.button === 1 || (e.button === 0 && (e.ctrlKey || e.shiftKey || link.target === "_blank"));
                 var url = new URL(link.href);
-                if (!newTab || url.origin !== location.origin) return;
-                e.preventDefault();
-                openWindow(url);
+                if (newTab && openTab(url, e.shiftKey)) e.preventDefault();
             }
             document.addEventListener("click", onClick, true);
             document.addEventListener("auxclick", onClick, true);
+            // Links inside embedded players, sent by the script in AppTab.cs
+            window.addEventListener("message", function (e) {
+                if (e.data && typeof e.data.movielogOpen === "string") openTab(new URL(e.data.movielogOpen));
+            });
         })();
         window.uiHelpers = {
             isDesktop: function () {

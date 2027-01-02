@@ -94,7 +94,7 @@ public static class Program
         return services.BuildServiceProvider();
     }
 
-    private static void LogError(Exception ex)
+    public static void LogError(Exception ex)
     {
         try { File.AppendAllText(AppPaths.ErrorLog, $"{DateTime.Now:u} {ex}{Environment.NewLine}{Environment.NewLine}"); }
         catch (IOException) { }

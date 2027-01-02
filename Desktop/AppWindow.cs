@@ -1,21 +1,30 @@
 using System.Runtime.InteropServices;
 using System.Windows;
-using System.Windows.Forms.Integration;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
-using Microsoft.AspNetCore.Components.Web;
-using Microsoft.AspNetCore.Components.WebView.WindowsForms;
+using Keys = System.Windows.Forms.Keys;
 
 namespace MyPrivateWatchlist.Desktop;
 
-/// <summary>A window showing the app. "Open in new tab" links inside the app open another one of these.</summary>
+/// <summary>
+/// A window showing the app. "Open in new tab" links inside the app, and links to other sites, open as tabs in it.
+/// The tab bar is only there while there is more than one tab. The first tab is the app and stays open.
+/// </summary>
 public class AppWindow : Window
 {
-    private const string OpenWindowPrefix = "movielog:open:", ThemePrefix = "movielog:theme:";
-    private readonly BlazorWebView _view;
+    private const double MaxTabWidth = 220;
+    private readonly List<(AppTab Tab, Border Header)> _tabs = [];
+    private readonly Grid _pages = new() { Focusable = true, FocusVisualStyle = null };
+    private readonly UniformGrid _headers = new() { Rows = 1, HorizontalAlignment = HorizontalAlignment.Left };
+    private readonly Border _strip;
+    private AppTab _selected;
+    private (WindowState State, WindowStyle Style, ResizeMode Resize)? _beforeFullScreen;
 
-    public static bool AnyStarted { get; private set; }
+    public static bool AnyStarted { get; set; }
 
     public AppWindow(IServiceProvider services, string startPath, bool isMain = false)
     {
@@ -38,46 +47,156 @@ public class AppWindow : Window
         // The Windows Forms view, because it draws straight to the window. The WPF one copies the page into the
         // window as an image, over and over, which keeps the CPU busy even when nothing changes.
         System.Windows.Forms.WindowsFormsSynchronizationContext.AutoInstall = false;
-        _view = new BlazorWebView { HostPage = "wwwroot/index.html", StartPath = startPath, Services = services, Dock = System.Windows.Forms.DockStyle.Fill };
-        _view.RootComponents.Add(new RootComponent("#app", typeof(App), null));
-        _view.RootComponents.Add(new RootComponent("head::after", typeof(HeadOutlet), null));
-        _view.BlazorWebViewInitializing += (_, e) => e.UserDataFolder = AppPaths.WebView;
-        _view.BlazorWebViewInitialized += (_, e) =>
-        {
-            AnyStarted = true;
-            BrowserWarmup.Finish();
-            e.WebView.DefaultBackgroundColor = System.Drawing.ColorTranslator.FromHtml(memory.Background);
-            e.WebView.ZoomFactor = memory.Zoom;
-            e.WebView.ZoomFactorChanged += (_, _) => { memory.Zoom = e.WebView.ZoomFactor; memory.Save(); };
-            if (isMain) e.WebView.CoreWebView2.SourceChanged += (_, _) => memory.Visited(e.WebView.CoreWebView2.Source);
-            // Sent by index.html: the theme, and links that a browser would open in a new tab
-            e.WebView.CoreWebView2.WebMessageReceived += (_, message) =>
-            {
-                string text;
-                try { text = message.TryGetWebMessageAsString(); }
-                catch (ArgumentException) { return; }
-                if (text?.StartsWith(ThemePrefix, StringComparison.Ordinal) == true && text[ThemePrefix.Length..].Split(':') is [var mode, var color]
-                    && System.Text.RegularExpressions.Regex.IsMatch(color, "^#[0-9a-fA-F]{6}$"))
-                {
-                    (memory.Dark, memory.Background) = (mode == "dark", color);
-                    ApplyTheme();
-                }
-                if (text?.StartsWith(OpenWindowPrefix + "/", StringComparison.Ordinal) != true) return;
-                var path = text[OpenWindowPrefix.Length..];
-                Dispatcher.InvokeAsync(() => new AppWindow(services, path).Show());
-            };
-        };
-        var host = new WindowsFormsHost { Child = _view };
-        Content = host;
 
-        if (isMain) Closing += (_, _) => { memory.ReadSize(this); memory.Save(); };
-        Closed += (_, _) => host.Dispose(); // also disposes the view
+        _strip = new Border { Child = _headers, Height = 36, Padding = new Thickness(6, 4, 6, 0), Visibility = Visibility.Collapsed };
+        _strip.SetResourceReference(Border.BackgroundProperty, TabStyle.Strip);
+        DockPanel.SetDock(_strip, Dock.Top);
+        Content = new DockPanel { Children = { _strip, _pages } };
+
+        _selected = new AppPageTab(this, services, startPath, rememberPage: isMain);
+        AddTab(_selected, null);
+
+        PreviewKeyDown += (_, e) =>
+        {
+            var key = (Keys)KeyInterop.VirtualKeyFromKey(e.Key);
+            if (!IsShortcut(key, Keyboard.Modifiers.HasFlag(ModifierKeys.Control), Keyboard.Modifiers.HasFlag(ModifierKeys.Alt))) return;
+            e.Handled = true;
+            RunShortcut(key, Keyboard.Modifiers.HasFlag(ModifierKeys.Shift));
+        };
+        Closing += (_, _) =>
+        {
+            SetFullScreen(false);
+            if (!isMain) return;
+            memory.ReadSize(this);
+            memory.Save();
+        };
+        Closed += (_, _) => { foreach (var (tab, _) in _tabs) tab.Dispose(); };
     }
 
-    private void ApplyTheme()
+    /// <summary>Adds a tab next to the one it was opened from, and shows it.</summary>
+    public void AddTab(AppTab tab, AppTab? opener)
+    {
+        var header = CreateHeader(tab, canClose: _tabs.Count > 0);
+        var index = IndexOf(opener) + 1;
+        _tabs.Insert(index, (tab, header));
+        _headers.Children.Insert(index, header);
+        _pages.Children.Add(tab.Content);
+        Select(tab);
+    }
+
+    public void CloseTab(AppTab tab)
+    {
+        var index = IndexOf(tab);
+        if (index <= 0) return; // the first one stays
+        var header = _tabs[index].Header;
+        // The one before it is usually where it was opened
+        if (tab == _selected) Select(_tabs[index - 1].Tab);
+        _tabs.RemoveAt(index);
+        _headers.Children.Remove(header);
+        _pages.Children.Remove(tab.Content);
+        tab.Dispose();
+        UpdateStrip();
+    }
+
+    private int IndexOf(AppTab? tab) => _tabs.FindIndex(t => t.Tab == tab);
+
+    private void Select(AppTab tab)
+    {
+        // Hiding the page that has the keyboard would pass it on like the Tab key does, which selects the first link
+        // (the logo) of the next page
+        if (_selected != tab) Keyboard.Focus(_pages);
+        _selected = tab;
+        foreach (var (other, header) in _tabs)
+        {
+            other.Show(other == tab);
+            header.SetResourceReference(Border.BackgroundProperty, other == tab ? TabStyle.Active : TabStyle.Strip);
+        }
+        UpdateFullScreen();
+        UpdateStrip();
+        FocusPage(tab);
+    }
+
+    /// <summary>Gives the page the keyboard if its tab is selected. Also called when the page is ready.</summary>
+    public void FocusPage(AppTab tab) => Dispatcher.InvokeAsync(() =>
+    {
+        if (_selected == tab && IsActive) tab.View?.Focus();
+    }, System.Windows.Threading.DispatcherPriority.Input);
+
+    private void UpdateStrip()
+    {
+        _strip.Visibility = _tabs.Count > 1 && _beforeFullScreen == null ? Visibility.Visible : Visibility.Collapsed;
+        _headers.MaxWidth = _tabs.Count * MaxTabWidth;
+    }
+
+    private Border CreateHeader(AppTab tab, bool canClose)
+    {
+        var image = new Image { Width = 16, Height = 16, Margin = new Thickness(0, 0, 7, 0) };
+        var title = new TextBlock { TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center, FontSize = 12.5 };
+        title.SetResourceReference(TextBlock.ForegroundProperty, TabStyle.Text);
+        var row = new DockPanel();
+        if (canClose)
+        {
+            var close = TabStyle.IconButton("\uE8BB", "Close tab (Ctrl+W)", () => CloseTab(tab), size: 20, glyphSize: 9);
+            DockPanel.SetDock(close, Dock.Right);
+            row.Children.Add(close);
+        }
+        row.Children.Add(image);
+        row.Children.Add(title);
+        var header = new Border { Child = row, MaxWidth = MaxTabWidth, CornerRadius = new CornerRadius(7, 7, 0, 0), Padding = new Thickness(10, 0, 6, 0) };
+
+        void Update()
+        {
+            title.Text = tab.Title;
+            header.ToolTip = tab.Title;
+            image.Source = tab.Icon;
+            image.Visibility = tab.Icon == null ? Visibility.Collapsed : Visibility.Visible;
+        }
+        Update();
+        tab.Changed += Update;
+        header.MouseLeftButtonDown += (_, _) => Select(tab);
+        header.MouseDown += (_, e) => { if (e.ChangedButton == MouseButton.Middle) CloseTab(tab); };
+        return header;
+    }
+
+    /// <summary>Ctrl+Tab, Ctrl+Shift+Tab and Ctrl+W, while there are tabs.</summary>
+    public bool IsShortcut(Keys key, bool control, bool alt) => control && !alt && _tabs.Count > 1 && key is (Keys.Tab or Keys.W);
+
+    public void RunShortcut(Keys key, bool shift)
+    {
+        if (key == Keys.W) CloseTab(_selected);
+        else Select(_tabs[(IndexOf(_selected) + (shift ? _tabs.Count - 1 : 1)) % _tabs.Count].Tab);
+    }
+
+    /// <summary>A video in the selected tab went to full screen or came back from it.</summary>
+    public void UpdateFullScreen() => SetFullScreen(_selected.IsFullScreen);
+
+    private void SetFullScreen(bool on)
+    {
+        if (on == (_beforeFullScreen != null)) return;
+        if (on)
+        {
+            _beforeFullScreen = (WindowState, WindowStyle, ResizeMode);
+            WindowState = WindowState.Normal; // a maximized window wouldn't grow over the taskbar
+            (WindowStyle, ResizeMode) = (WindowStyle.None, ResizeMode.NoResize);
+            WindowState = WindowState.Maximized;
+        }
+        else if (_beforeFullScreen is { } before)
+        {
+            _beforeFullScreen = null;
+            WindowState = WindowState.Normal;
+            (WindowStyle, ResizeMode) = (before.Style, before.Resize);
+            WindowState = before.State;
+        }
+        foreach (var (tab, _) in _tabs)
+            if (tab is WebPageTab web) web.Toolbar.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
+        UpdateStrip();
+    }
+
+    public void ApplyTheme()
     {
         var memory = WindowMemory.Current;
         Background = (Brush)new BrushConverter().ConvertFromInvariantString(memory.Background)!;
+        TabStyle.Apply(Resources, memory.Background, memory.Dark);
         var dark = memory.Dark ? 1 : 0;
         // Does nothing on Windows versions that can't
         _ = DwmSetWindowAttribute(new WindowInteropHelper(this).Handle, UseImmersiveDarkMode, ref dark, sizeof(int));
